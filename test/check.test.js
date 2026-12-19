@@ -7,7 +7,7 @@ import { checkBoard, checkCircuit, iec, eit } from "../dist/index.js";
 const supply = { system: "TN-S", phases: 3, u0: 230, lineVoltage: 400, ze: 0.2, prospectiveA: 6000 };
 const cable = {
   material: "Cu", insulation: "PVC", method: "C", mm2: 2.5, cpcMm2: 1.5, lengthM: 20,
-  grouping: 1, ambientC: 30, operatingC: 70, rho20: 0.018, alpha: 0.004, drop: { xOhmKm: 0 },
+  grouping: 1, ambientC: 30, operatingC: 70, drop: { xOhmKm: 0 },
 };
 const device = { curve: "B", inA: 16, breakingA: 6000, letThroughA2s: 13225 };
 const rules = { ratings: iec, demand: { a: 1, b: 0.5 }, maxDropPercent: 5, cmin: 0.95 };
@@ -60,8 +60,8 @@ test("Schneider Electrical Installation Guide G53 example, 4 mm² Cu XLPE and iC
 test("TN hot loop, resistive drop, equal breaking capacity and independent failures", () => {
   const row = run();
   assert.ok(row.pass);
-  close(row.zs, 0.6608);
-  close(row.drop.volts, 3.456);
+  close(row.zs, 0.67247392);
+  close(row.drop.volts, 3.5435544);
   assert.equal(row.thermal.minimumMm2, 1);
   assert.equal(run({}, { cpcMm2: 0.75 }).thermal.cpc, false);
   assert.equal(run({}, { mm2: 1.5 }, { prospectiveA: 6001 }).breaking.pass, false);
@@ -86,7 +86,7 @@ test("derating, EIT scope and overload", () => {
 
 test("balanced loads, phase demand and diversity", () => {
   const b = { ...circuit, id: "b", loads: [{ phase: "ABC", watts: 5542.562584220407, pf: 0.8 }] };
-  const board = checkBoard(supply, [circuit, b], rules);
+  const board = checkBoard(supply, [circuit, b], { ...rules, incomerA: 16, maxSpreadA: 10 });
   close(board.phaseA.L1, 15);
   close(board.phaseA.L2, 5);
   close(board.phaseA.L3, 5);
@@ -144,6 +144,140 @@ test("voltage limit, device overload and TT boundary give separate verdicts", ()
 test("three-phase reactive drop includes the quadrature component", () => {
   const loads = [{ phase: "ABC", amps: 10, pf: 0.8 }];
   const row = run({ loads }, { drop: { xOhmKm: 0.1 } });
-  // 8 A active and 6 A reactive give 1.3944 V per conductor.
-  close(row.drop.volts, 2.4151716460748);
+  // 8 A active and 6 A reactive give about 1.4294 V per conductor.
+  close(row.drop.volts, 2.4758311137645257);
+});
+
+test("material determines resistance even with obsolete declarations", () => {
+  for (const [material, rho20] of [["Cu", 1.72e-8], ["Al", 0.01851]]) {
+    const row = run({}, { material, lengthM: 300, rho20, alpha: 0.00393 });
+    assert.equal(row.drop.pass, false);
+    close(row.r1, 120 * (material === "Cu" ? 0.01851 * 1.1965 : 0.02941 * 1.2015));
+  }
+});
+
+test("both TN systems require positive Ze", () => {
+  for (const system of ["TN-S", "TN-C-S"]) {
+    for (const ze of [0, -1, undefined]) assert.throws(() => run({}, {}, { system, ze }), /ze/);
+  }
+});
+
+test("TT omits Ze", () => {
+  const { ze, ...source } = supply;
+  assert.ok(checkCircuit({ ...source, system: "TT", ra: 20 },
+    { ...circuit, rcd: { type: "A", deltaA: 0.03 } }, rules).pass);
+});
+
+test("7 kW oven on B16 fails at full current despite board diversity", () => {
+  const oven = { ...circuit, id: "b", loads: [{ phase: "L1", watts: 7000, pf: 1 }] };
+  const board = checkBoard(supply, [oven], rules);
+  const row = board.rows[0];
+  close(row.ib, 7000 / 230);
+  close(row.drop.volts, 3.5435544 * 7000 / 2300);
+  assert.equal(row.capacity.pass, false);
+  assert.equal(board.pass, false);
+  close(board.totalVA, 3500);
+});
+
+test("fault loop uses at least the insulation limit while drop tracks operating temperature", () => {
+  for (const [insulation, limit] of [["PVC", 70], ["XLPE", 90]]) {
+    const at = operatingC => run({}, { insulation, operatingC });
+    close(at(30).zs, at(limit).zs);
+    assert.ok(at(30).drop.volts < at(limit).drop.volts);
+    assert.ok(at(limit + 5).zs > at(limit).zs);
+  }
+});
+
+test("board assessments are independent, inclusive and explicit when omitted", () => {
+  const board = limits => checkBoard(supply, [circuit], { ...rules, ...limits });
+  assert.equal(board().pass, null);
+  assert.equal(board().incomer, "not assessed");
+  assert.equal(board().imbalance, "not assessed");
+  assert.equal(board({ incomerA: 9 }).pass, false);
+  assert.equal(board({ maxSpreadA: 9 }).pass, false);
+  assert.equal(board({ incomerA: 10 }).pass, null);
+  assert.equal(board({ incomerA: 10, maxSpreadA: 10 }).pass, true);
+  assert.throws(() => board({ incomerA: 0 }), /incomerA/);
+  assert.throws(() => board({ maxSpreadA: -1 }), /maxSpreadA/);
+});
+
+for (const [field, changes, wire] of [
+  ["id", { id: undefined }, {}], ["cable.drop", {}, { drop: undefined }], ["loads", { loads: [] }, {}],
+]) {
+  test("missing " + field, () => assert.throws(() => run(changes, wire), new RegExp(field)));
+}
+
+test("G21 Cu 2.5 columns and G16 enclosed groups", () => {
+  for (const [method, ...expected] of [
+    ["A1", 18, 19.5, 25, 23], ["A2", 18, 17.5, 23, 21], ["B1", 23, 21, 31, 27],
+    ["B2", 21, 19.5, 27, 25], ["C", 27, 23, 33, 30], ["E", 30, 25, 36, 31],
+  ]) {
+    const values = ["PVC", "XLPE"].flatMap(insulation =>
+      [false, true].map(abc => iec.factors({ ...cable, method, insulation }, abc).it));
+    assert.deepEqual(values, expected);
+  }
+  assert.throws(() => run({}, { method: "A2", mm2: 35 }), /Unsupported/);
+  assert.equal(run({}, { material: "Al", method: "B2" }).iz, 16.5);
+});
+
+test("G16 extended enclosed grouping", () => {
+  for (const [grouping, cg] of [[12, 0.45], [16, 0.41], [20, 0.38]]) {
+    assert.equal(run({}, { grouping }).capacity.cg, cg);
+    assert.equal(run({}, { grouping, method: "B1" }).capacity.cg, cg);
+  }
+});
+
+test("Thai Yazaki A24 group and core layouts", () => {
+  for (const [method, two, three] of [
+    ["group1-single", 17, 16], ["group1-multi", 16, 15],
+    ["group2-single", 21, 18], ["group2-multi", 20, 17],
+  ]) {
+    const wire = { ...cable, method, ambientC: 40 };
+    assert.equal(eit.factors(wire, false).it, two);
+    assert.equal(eit.factors(wire, true).it, three);
+  }
+});
+
+function hotDrop(mm2, phase, amps, lengthM, pf) {
+  return run({ loads: [{ phase, amps, pf }] },
+    { mm2, lengthM, insulation: "XLPE", operatingC: 90, drop: { xOhmKm: 0.08 } }).drop.volts;
+}
+
+test("G30 R/X coefficients at 90 C within 2% of rounded table", () => {
+  for (const [size, phase, pf, expected] of [[2.5, "L1", 1, 19], [35, "ABC", 0.8, 1], [70, "ABC", 1, 0.59]]) {
+    assert.ok(Math.abs(hotDrop(size, phase, 1, 1000, pf) / expected - 1) < 0.02);
+  }
+});
+
+test("G31 running motor including upstream drop from R/X", () => {
+  const volts = hotDrop(35, "ABC", 100, 50, 0.8);
+  close(volts, 5.087696547801925);
+  assert.ok(Math.abs(10 + volts - 15) < 0.1);
+});
+
+test("G32 lighting branch plus feeder converted to line-neutral from R/X", () => {
+  const feeder = hotDrop(70, "ABC", 150, 50, 1);
+  const branch = hotDrop(2.5, "L1", 20, 20, 1);
+  close(feeder, 4.380004081861308);
+  close(branch, 7.55267232);
+  assert.ok(Math.abs(branch + feeder / Math.sqrt(3) - 10.1) < 0.05);
+});
+
+test("diversity preserves circuit checks across devices and smaller CPCs", () => {
+  for (const curve of ["B", "C", "D"]) {
+    for (const inA of [6, 10, 16, 32]) {
+      for (const cpcMm2 of [0.75, 1, 1.5]) {
+        const item = { ...circuit, device: { ...device, curve, inA }, cable: { ...cable, cpcMm2 } };
+        const full = checkCircuit(supply, item, rules);
+        for (const a of [0.1, 0.5, 1]) {
+          const board = checkBoard(supply, [item], { ...rules, demand: { a } });
+          close(board.totalVA, 2300 * a);
+          close(board.phaseA.L1, 10 * a);
+          for (const key of ["ib", "capacity", "thermal", "fault", "drop", "pass"]) {
+            assert.deepEqual(board.rows[0][key], full[key]);
+          }
+        }
+      }
+    }
+  }
 });

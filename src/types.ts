@@ -2,15 +2,15 @@
 // Each circuit has one phase-to-neutral path or one balanced three-phase path.
 export type Phase = "L1" | "L2" | "L3" | "ABC";
 
-export interface Supply {
-  system: "TN-S" | "TN-C-S" | "TT";
+export type Supply = {
   phases: 1 | 3;
   u0: number;
   lineVoltage: number;
-  ze: number;
   prospectiveA: number;
-  ra?: number;
-}
+} & (
+  | { system: "TN-S" | "TN-C-S"; ze: number }
+  | { system: "TT"; ra: number; ze?: number }
+);
 
 export type Load = { phase: Phase } & (
   | { watts: number; pf: number; amps?: never }
@@ -27,8 +27,6 @@ export interface Cable {
   grouping: number;
   ambientC: number;
   operatingC: number;
-  rho20: number;
-  alpha: number;
   ci?: number;
   drop: { mvPerAmpM: number } | { xOhmKm: number };
 }
@@ -56,5 +54,7 @@ export interface Rules {
   ratings: Ratings;
   demand: Readonly<Record<string, number>>;
   maxDropPercent: number;
+  incomerA?: number;
+  maxSpreadA?: number;
   cmin: number;
 }

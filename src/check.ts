@@ -1,5 +1,6 @@
 // Radial circuit calculations for declared loads and protection.
-// Resistances use one common conductor temperature and material.
+// Drop uses the declared temperature. Faults use at least the insulation rating.
+import { materials } from "./data/materials.js";
 import sqrt from "@stdlib/math-base-special-sqrt";
 import { conventional, magnetic, magneticSeconds, thermal, touchLimit } from "./data/protection.js";
 import type { Cable, Circuit, Load, Phase, Rules, Supply } from "./types.js";
@@ -15,6 +16,9 @@ function nonnegative(value: number, name: string): number {
 }
 
 function validate(s: Supply, c: Circuit, rules: Rules): Phase {
+  if (typeof c.id !== "string" || !c.id.trim()) throw new RangeError("Missing circuit id");
+  if (!c.loads?.length) throw new RangeError("Expected non-empty loads");
+  if (!c.cable?.drop || typeof c.cable.drop !== "object") throw new RangeError("Missing cable.drop");
   const phase = c.loads[0]?.phase;
   if (![1, 3].includes(s.phases) || !phase || !["L1", "L2", "L3", "ABC"].includes(phase)
     || (s.phases === 1 && phase !== "L1") || c.loads.some(l => l.phase !== phase)) {
@@ -23,11 +27,11 @@ function validate(s: Supply, c: Circuit, rules: Rules): Phase {
   if (!["TN-S", "TN-C-S", "TT"].includes(s.system)) throw new RangeError("system");
   positive(s.u0, "u0");
   positive(s.lineVoltage, "lineVoltage");
-  nonnegative(s.ze, "ze");
+  if (s.system !== "TT") positive(s.ze, "ze");
   positive(s.prospectiveA, "prospectiveA");
   positive(rules.maxDropPercent, "maxDropPercent", 100);
   positive(rules.cmin, "cmin", 1);
-  if (!c.id.trim() || !Object.hasOwn(rules.demand, c.id)) throw new RangeError("Missing demand factor");
+  if (!Object.hasOwn(rules.demand, c.id)) throw new RangeError("Missing demand factor");
   if (c.rcd !== undefined) {
     positive(c.rcd.deltaA, "deltaA");
     if (!c.rcd.type.trim()) throw new RangeError("RCD type");
@@ -48,11 +52,16 @@ function resistance(c: Cable) {
   positive(c.lengthM, "lengthM");
   if (!Number.isSafeInteger(c.grouping) || c.grouping < 1) throw new RangeError("grouping");
   if (!Number.isFinite(c.ambientC) || c.operatingC < c.ambientC) throw new RangeError("ambientC");
-  positive(c.operatingC, "operatingC", c.insulation === "PVC" ? 70 : 90);
-  const correction = 1 + positive(c.alpha, "alpha") * (c.operatingC - 20);
-  const rho = positive(c.rho20, "rho20") * correction;
-  const r = positive(rho * c.lengthM, "hot resistance");
-  return { r1: positive(r / c.mm2, "r1"), r2: positive(r / c.cpcMm2, "r2") };
+  const { rho20, alpha } = materials[c.material];
+  const operating = positive(c.operatingC, "operatingC");
+  const hot = Math.max(operating, c.insulation === "PVC" ? 70 : 90);
+  const at = (temp: number) => positive(rho20 * (1 + alpha * (temp - 20)) * c.lengthM, "resistance");
+  const r = at(hot);
+  return {
+    dropR: positive(at(operating) / c.mm2, "dropR"),
+    r1: positive(r / c.mm2, "r1"),
+    r2: positive(r / c.cpcMm2, "r2"),
+  };
 }
 
 function current(load: Load, voltage: number, needsPf: boolean) {
@@ -75,13 +84,12 @@ function demand(s: Supply, c: Circuit, phase: Phase, rules: Rules, r1: number) {
   let volts = 0;
   for (const load of c.loads) {
     const { amps, pf } = current(load, voltage, "xOhmKm" in drop);
-    const i = amps * factor;
-    ib += i;
+    ib += amps;
     if ("mvPerAmpM" in drop) {
-      volts += positive(drop.mvPerAmpM, "mvPerAmpM") * lengthM * i / 1000;
+      volts += positive(drop.mvPerAmpM, "mvPerAmpM") * lengthM * amps / 1000;
     } else {
       const x = nonnegative(drop.xOhmKm, "xOhmKm") * lengthM / 1000;
-      volts += (balanced ? sqrt(3) : 2) * i * (r1 * pf + x * sqrt(1 - pf * pf));
+      volts += (balanced ? sqrt(3) : 2) * amps * (r1 * pf + x * sqrt(1 - pf * pf));
     }
   }
   const vdPercent = positive(100 * volts / nominal, "vdPercent");
@@ -109,7 +117,7 @@ function coordination(c: Circuit, rules: Rules, balanced: boolean, ib: number) {
 
 function protection(s: Supply, c: Circuit, rules: Rules, r1: number, r2: number) {
   if (s.system === "TT") {
-    const ra = positive(s.ra!, "ra");
+    const ra = positive(s.ra, "ra");
     const volts = c.rcd ? positive(ra * c.rcd.deltaA, "touch voltage") : null;
     return {
       clause: "IEC 60364-4-41 411.5.3", zs: null, volts, limit: touchLimit,
@@ -141,8 +149,8 @@ function withstand(c: Circuit) {
 
 export function checkCircuit(s: Supply, c: Circuit, rules: Rules) {
   const phase = validate(s, c, rules);
-  const { r1, r2 } = resistance(c.cable);
-  const { design, drop } = demand(s, c, phase, rules, r1);
+  const { dropR, r1, r2 } = resistance(c.cable);
+  const { design, drop } = demand(s, c, phase, rules, dropR);
   const capacity = coordination(c, rules, phase === "ABC", design.ib);
   const fault = protection(s, c, rules, r1, r2);
   const thermalCheck = withstand(c);
@@ -153,7 +161,7 @@ export function checkCircuit(s: Supply, c: Circuit, rules: Rules) {
   return {
     circuit: c.id, device: c.device, cable: c.cable, rcd: c.rcd,
     ib: design.ib, inA: c.device.inA, iz: capacity.iz, vdPercent: drop.vdPercent, zs: fault.zs,
-    design, capacity, drop, fault, thermal: thermalCheck, breaking, r1, r2,
+    design, capacity, drop, fault, thermal: thermalCheck, breaking, dropR, r1, r2,
     pass: capacity.pass && drop.pass && fault.pass && thermalCheck.pass && breaking.pass,
   };
 }
