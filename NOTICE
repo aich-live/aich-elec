@@ -1,0 +1,8 @@
+aich-elec 0.1.0
+Copyright (c) 2026 aich-live contributors
+MIT OR Apache-2.0
+
+IEC and EIT references identify calculation methods and data selections.
+The standards remain the property of their respective owners. Public
+cross-checks and worked examples are identified in README.md.
+The @stdlib numerical dependency is licensed under Apache-2.0.

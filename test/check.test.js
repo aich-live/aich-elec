@@ -126,3 +126,24 @@ test("longer runs increase drop and larger conductors preserve passes with fixed
   }
   assert.ok(passes && failures);
 });
+
+test("voltage limit, device overload and TT boundary give separate verdicts", () => {
+  const limit = run({}, {}, {}, { maxDropPercent: 1.5 });
+  assert.equal(limit.drop.pass, false);
+  assert.equal(limit.pass, false);
+  const overloaded = run({ loads: [{ phase: "L1", amps: 17, pf: 1 }] });
+  assert.equal(overloaded.capacity.coordinated, false);
+  assert.equal(overloaded.capacity.overload, true);
+  assert.equal(overloaded.pass, false);
+  const source = { system: "TT", ra: 100 };
+  const row = run({ rcd: { type: "A", deltaA: 0.5 } }, {}, source);
+  assert.equal(row.fault.volts, 50);
+  assert.ok(row.pass);
+});
+
+test("three-phase reactive drop includes the quadrature component", () => {
+  const loads = [{ phase: "ABC", amps: 10, pf: 0.8 }];
+  const row = run({ loads }, { drop: { xOhmKm: 0.1 } });
+  // 8 A active and 6 A reactive give 1.3944 V per conductor.
+  close(row.drop.volts, 2.4151716460748);
+});
