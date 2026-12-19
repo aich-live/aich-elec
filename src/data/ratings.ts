@@ -3,9 +3,10 @@
 import type { Ratings } from "../types.js";
 
 // G21 column numbers (including size in column 1), ordered PVC2, PVC3, XLPE2, XLPE3.
-// A1 follows the published PVC headings verbatim. Dashes remain unavailable.
+// G21 heads A1 PVC as "2 PVC | 3 PVC", but its values are three then two loaded conductors (as every other
+// row and IEC B.52.2/B.52.4 order them), so A1 PVC reads columns 4 then 3. Dashes remain unavailable.
 const columns: Record<string, readonly number[]> = {
-  A1: [3, 4, 7, 6],
+  A1: [4, 3, 7, 6],
   A2: [3, 2, 6, 5],
   B1: [6, 5, 10, 8],
   B2: [5, 4, 8, 7],

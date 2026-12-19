@@ -209,7 +209,7 @@ for (const [field, changes, wire] of [
 
 test("G21 Cu 2.5 columns and G16 enclosed groups", () => {
   for (const [method, ...expected] of [
-    ["A1", 18, 19.5, 25, 23], ["A2", 18, 17.5, 23, 21], ["B1", 23, 21, 31, 27],
+    ["A1", 19.5, 18, 25, 23], ["A2", 18, 17.5, 23, 21], ["B1", 23, 21, 31, 27],
     ["B2", 21, 19.5, 27, 25], ["C", 27, 23, 33, 30], ["E", 30, 25, 36, 31],
   ]) {
     const values = ["PVC", "XLPE"].flatMap(insulation =>
@@ -279,5 +279,12 @@ test("diversity preserves circuit checks across devices and smaller CPCs", () =>
         }
       }
     }
+  }
+});
+
+test("A1 PVC three loaded conductors rate below two (IEC B.52.4 vs B.52.2)", () => {
+  for (const [mm2, two, three] of [[4, 26, 24], [6, 34, 31]]) {
+    const rating = abc => iec.factors({ ...cable, method: "A1", insulation: "PVC", mm2 }, abc).it;
+    assert.deepEqual([rating(false), rating(true)], [two, three]);
   }
 });
