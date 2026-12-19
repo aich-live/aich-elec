@@ -55,7 +55,9 @@ function refusal(reason: string, c: Cable, balanced: boolean, detail = "") {
 }
 
 export const iec: Ratings = {
-  source: "IEC 60364-5-52:2009 C.52.1, B.52.4, B.52.14–18; BS 7671 4D4A; ABB vol. 2 Table 12",
+  source: "IEC 60364-5-52:2009 C.52.1, B.52.4, B.52.14–17; "
+    + "B.52.18 and B.52.19 tabulate buried grouping factors at 0.7 m depth and 2.5 K·m/W; "
+    + "BS 7671 4D4A; ABB vol. 2 Table 12",
   factors(c, balanced) {
     const xlpe = Number(c.insulation === "XLPE");
     const rows = c.material === "Cu" ? cu : al;

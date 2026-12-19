@@ -85,6 +85,10 @@ Unused phases on a single-phase supply read zero and are excluded from the sprea
   [G13, G14 and G18][air] give ground, soil and touching direct burial factors
   (B.52.15, B.52.16 and B.52.18). Use 1–9, 12, 16 or 20 circuits for D2 and
   1–6 for touching ducts ([ABB vol. 2 §2.2 Table 12][buried]). No spacing credit.
+  IEC 60364-5-52 Tables B.52.18 and B.52.19 tabulate buried grouping factors at
+  0.7 m depth and 2.5 K·m/W soil resistivity. At other resistivities, when more than
+  one circuit is grouped and `ib` is within 10% of `iz`, the circuit's `warnings` array
+  recommends a project-specific thermal calculation. This does not change `pass`.
 - EIT 2001-56 Table 5-20, [Thai Yazaki Technical Data A24][thai]. Select `ratings: eit`
   with `group1-single`, `group1-multi`, `group2-single` or `group2-multi` for single-core
   or multicore Cu PVC in conduit at 40 °C. One circuit with two or three loaded

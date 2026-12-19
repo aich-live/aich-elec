@@ -115,6 +115,17 @@ function coordination(c: Circuit, rules: Rules, balanced: boolean, ib: number) {
   };
 }
 
+function groupingWarnings(cable: Cable, ib: number, iz: number): string[] {
+  const { method, grouping, soilResistivity } = cable;
+  if (!["D", "D1", "D2"].includes(method) || grouping <= 1) return [];
+  if (soilResistivity === undefined || soilResistivity === 2.5) return [];
+  if (ib < 0.9 * iz || ib > 1.1 * iz) return [];
+  return [
+    "Design current is within 10% of the corrected rating and soil resistivity differs from "
+    + "the buried grouping tables' 2.5 K·m/W. Use a project-specific thermal calculation.",
+  ];
+}
+
 function protection(s: Supply, c: Circuit, rules: Rules, r1: number, r2: number) {
   if (s.system === "TT") {
     const ra = positive(s.ra, "ra");
@@ -160,6 +171,7 @@ export function checkCircuit(s: Supply, c: Circuit, rules: Rules) {
     circuit: c.id, device: c.device, cable: c.cable, rcd: c.rcd,
     ib: design.ib, inA: c.device.inA, iz: capacity.iz, vdPercent: drop.vdPercent, zs: fault.zs,
     design, capacity, drop, fault, thermal: thermalCheck, breaking, dropR, r1, r2,
+    warnings: groupingWarnings(c.cable, design.ib, capacity.iz),
     pass: capacity.pass && drop.pass && fault.pass && thermalCheck.pass && breaking.pass,
   };
 }

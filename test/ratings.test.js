@@ -74,6 +74,39 @@ test("G14 and G18 use the direct burial column for three touching cables", () =>
   assert.deepEqual(iec.factors(cable, true), { it: 54, ca: 1, cs: 0.90, cg: 0.65 });
 });
 
+function buriedRow(amps, overrides = {}) {
+  const cable = { ...duct, method: "D2", grouping: 3, soilResistivity: 3, ...overrides };
+  return checkCircuit({ ...supply, phases: 3 }, {
+    ...circuit, cable, loads: [{ phase: "ABC", amps, pf: 1 }],
+    device: { ...circuit.device, inA: amps },
+  }, rules);
+}
+
+test("three touching D2 circuits near 31.59 A warn without failing", () => {
+  const row = buriedRow(31);
+  assert.ok(Math.abs(row.iz - 31.59) < 1e-9);
+  assert.equal(row.pass, true);
+  assert.equal(row.warnings.length, 1);
+  assert.match(row.warnings[0], /project-specific thermal calculation/);
+  assert.match(row.capacity.source, /B\.52\.18 and B\.52\.19.*0\.7 m.*2\.5 K·m\/W/);
+});
+
+test("reference soil and single circuits stay quiet even near their own ratings", () => {
+  assert.deepEqual(buriedRow(34, { soilResistivity: 2.5 }).warnings, []);
+  assert.deepEqual(buriedRow(48, { grouping: 1 }).warnings, []);
+});
+
+test("the warning covers both sides of the corrected rating within 10%", () => {
+  const cable = { method: "D1", soilResistivity: 2 };
+  const { iz } = buriedRow(30, cable);
+  for (const ratio of [0.9, 1.1]) {
+    assert.equal(buriedRow(iz * ratio, cable).warnings.length, 1);
+  }
+  for (const ratio of [0.899, 1.101]) {
+    assert.deepEqual(buriedRow(iz * ratio, cable).warnings, []);
+  }
+});
+
 test("buried ratings refuse unsupported conditions and unverified columns", () => {
   for (const fields of [
     { soilResistivity: 0.4 }, { soilResistivity: 3.1 }, { soilResistivity: 1.2 },
