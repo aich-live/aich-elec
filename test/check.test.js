@@ -1,0 +1,128 @@
+// Published examples exercise individual quantities, not complete installation designs.
+// Other inputs are synthetic fixtures in the units documented in README.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { checkBoard, checkCircuit, iec, eit } from "../dist/index.js";
+
+const supply = { system: "TN-S", phases: 3, u0: 230, lineVoltage: 400, ze: 0.2, prospectiveA: 6000 };
+const cable = {
+  material: "Cu", insulation: "PVC", method: "C", mm2: 2.5, cpcMm2: 1.5, lengthM: 20,
+  grouping: 1, ambientC: 30, operatingC: 70, rho20: 0.018, alpha: 0.004, drop: { xOhmKm: 0 },
+};
+const device = { curve: "B", inA: 16, breakingA: 6000, letThroughA2s: 13225 };
+const rules = { ratings: iec, demand: { a: 1, b: 0.5 }, maxDropPercent: 5, cmin: 0.95 };
+const circuit = {
+  id: "a", cable, device, disconnectS: 0.4, loads: [{ phase: "L1", watts: 2300, pf: 1 }],
+};
+function run(changes = {}, wire = {}, source = {}, options = {}) {
+  return checkCircuit({ ...supply, ...source }, { ...circuit, cable: { ...cable, ...wire }, ...changes },
+    { ...rules, ...options });
+}
+function close(actual, expected) {
+  assert.ok(Math.abs(actual - expected) < 1e-9, String(actual));
+}
+
+test("Schneider Electrical Installation Guide G31 example 1, running motor cable", () => {
+  const row = run({ loads: [{ phase: "ABC", amps: 100, pf: 0.8 }] },
+    { mm2: 35, lengthM: 50, drop: { mvPerAmpM: 1 } });
+  // Published 15 V at terminals includes 10 V upstream.
+  assert.equal(row.drop.volts, 5);
+  assert.equal(row.vdPercent, 1.25);
+});
+
+test("Schneider Electrical Installation Guide G32 example 2, feeder to lighting", () => {
+  const row = run({ loads: [{ phase: "ABC", amps: 150 }] },
+    { mm2: 70, lengthM: 50, drop: { mvPerAmpM: 0.59 } });
+  // 7,500 ampere-metres, published feeder drop rounded to 4.4 V.
+  assert.equal(row.drop.volts, 4.425);
+  assert.equal(row.drop.volts.toFixed(1), "4.4");
+});
+
+test("Schneider Electrical Installation Guide F11, TT electrode and 300 mA RCD", () => {
+  const source = { system: "TT", ra: 20 };
+  const row = run({ rcd: { deltaA: 0.3, type: "A" } }, {}, source);
+  assert.equal(row.fault.maxDeltaA, 2.5);
+  assert.equal(row.fault.volts, 6);
+  assert.ok(row.pass);
+  assert.equal(run({}, {}, source).pass, false);
+  assert.equal(run({ rcd: { deltaA: 0.3, type: "A" } }, {}, { ...source, ra: 170 }).pass, false);
+});
+
+test("Schneider Electrical Installation Guide G53 example, 4 mm² Cu XLPE and iC60N", () => {
+  const wire = { insulation: "XLPE", mm2: 4, cpcMm2: 4 };
+  const at = letThroughA2s => run({ device: { ...device, letThroughA2s } }, wire).thermal;
+  assert.ok(at(100000).pass);
+  // Published 0.3272 MA²s rounded, exact boundary at 572 A for one second.
+  assert.equal(at(327184).minimumMm2, 4);
+  assert.equal(at(327185).pass, false);
+});
+
+test("TN hot loop, resistive drop, equal breaking capacity and independent failures", () => {
+  const row = run();
+  assert.ok(row.pass);
+  close(row.zs, 0.6608);
+  close(row.drop.volts, 3.456);
+  assert.equal(row.thermal.minimumMm2, 1);
+  assert.equal(run({}, { cpcMm2: 0.75 }).thermal.cpc, false);
+  assert.equal(run({}, { mm2: 1.5 }, { prospectiveA: 6001 }).breaking.pass, false);
+  for (const [curve, ia] of [["B", 80], ["C", 160], ["D", 320]]) {
+    const result = run({ device: { ...device, curve }, disconnectS: 5 }, {},
+      { system: "TN-C-S", ze: 0.4 });
+    assert.equal(result.fault.ia, ia);
+    assert.equal(result.pass, curve !== "D");
+  }
+});
+
+test("derating, EIT scope and overload", () => {
+  const row = run({}, { grouping: 2, ambientC: 40, ci: 0.8 });
+  close(row.iz, 15.0336);
+  assert.equal(row.capacity.overload, false);
+  assert.equal(row.pass, false);
+  const wire = { ambientC: 40, method: "group2-single" };
+  assert.equal(run({}, wire, {}, { ratings: eit }).iz, 21);
+  assert.throws(() => run({}, { ...wire, grouping: 2 }, {}, { ratings: eit }), /Unverified/);
+  assert.equal(run({}, { material: "Al", insulation: "XLPE" }).thermal.k, 94);
+});
+
+test("balanced loads, phase demand and diversity", () => {
+  const b = { ...circuit, id: "b", loads: [{ phase: "ABC", watts: 5542.562584220407, pf: 0.8 }] };
+  const board = checkBoard(supply, [circuit, b], rules);
+  close(board.phaseA.L1, 15);
+  close(board.phaseA.L2, 5);
+  close(board.phaseA.L3, 5);
+  close(board.totalVA, 5764.101615137754);
+  close(board.spreadA, 10);
+  assert.ok(board.pass);
+});
+
+test("reject incomplete or contradictory declarations", () => {
+  assert.throws(() => run({}, {}, {}, { demand: {} }));
+  assert.throws(() => run({}, { ambientC: 31 }));
+  assert.throws(() => run({}, { mm2: NaN }));
+  assert.throws(() => run({ loads: [{ phase: "L1", amps: 2 }] }));
+  assert.throws(() => run({ loads: [{ phase: "L2", amps: 1, pf: 1 }] }, {}, { phases: 1 }));
+  assert.throws(() => run({ disconnectS: undefined }));
+  assert.throws(() => run({}, {}, { system: "TT" }));
+  assert.throws(() => checkBoard(supply, [circuit, circuit], rules));
+});
+
+test("longer runs increase drop and larger conductors preserve passes with fixed protection", () => {
+  let passes = 0;
+  let failures = 0;
+  for (const lengthM of [1, 5, 15, 30, 60, 100, 200]) {
+    for (const amps of [1, 8, 12, 16, 18]) {
+      const loads = [{ phase: "L1", amps, pf: 0.8 }];
+      let passed = false;
+      for (const mm2 of [1.5, 2.5, 4, 6, 10, 16, 25]) {
+        const wire = { lengthM, mm2, cpcMm2: mm2, drop: { xOhmKm: 0.08 } };
+        const row = run({ loads }, wire);
+        assert.ok(run({ loads }, { ...wire, lengthM: lengthM + 1 }).vdPercent > row.vdPercent);
+        if (passed) assert.ok(row.pass);
+        passed = row.pass;
+        if (passed) passes++;
+        else failures++;
+      }
+    }
+  }
+  assert.ok(passes && failures);
+});
