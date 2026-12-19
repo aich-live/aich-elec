@@ -26,6 +26,7 @@ export interface Cable {
   lengthM: number;
   grouping: number;
   ambientC: number;
+  soilResistivity?: number;
   operatingC: number;
   ci?: number;
   drop: { mvPerAmpM: number } | { xOhmKm: number };
@@ -46,7 +47,7 @@ export interface Circuit {
 
 export interface Ratings {
   source: string;
-  factors(cable: Cable, balanced: boolean): { it: number; ca: number; cg: number };
+  factors(cable: Cable, balanced: boolean): { it: number; ca: number; cg: number; cs?: number };
 }
 
 export interface Rules {

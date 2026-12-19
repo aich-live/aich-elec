@@ -1,5 +1,6 @@
 // IEC 60364-5-52:2009 C.52.1, B.52.14 and B.52.17.
 // Schneider Electrical Installation Guide G21, G12 and G16 (links in README).
+import { buried } from "./buried.js";
 import type { Cable, Ratings } from "../types.js";
 
 // G21 column numbers (including size in column 1), ordered PVC2, PVC3, XLPE2, XLPE3.
@@ -54,16 +55,16 @@ function refusal(reason: string, c: Cable, balanced: boolean, detail = "") {
 }
 
 export const iec: Ratings = {
-  source: "IEC 60364-5-52:2009 C.52.1, B.52.14, B.52.17",
+  source: "IEC 60364-5-52:2009 C.52.1, B.52.4, B.52.14–18; BS 7671 4D4A; ABB vol. 2 Table 12",
   factors(c, balanced) {
     const xlpe = Number(c.insulation === "XLPE");
     const rows = c.material === "Cu" ? cu : al;
-    if (!Object.hasOwn(columns, c.method)) {
-      const detail = ["D", "D1", "D2"].includes(c.method)
-        ? "; buried ratings need a current IEC 60364-5-52 D1/D2 source"
-        : "";
-      throw refusal("Unsupported IEC rating", c, balanced, detail);
+    if (["D", "D1", "D2"].includes(c.method)) {
+      const result = buried(c, balanced);
+      if (result) return result;
+      throw refusal("Unsupported IEC rating", c, balanced, `, soilResistivity=${c.soilResistivity}`);
     }
+    if (!Object.hasOwn(columns, c.method)) throw refusal("Unsupported IEC rating", c, balanced);
     const column = columns[c.method]![2 * xlpe + Number(balanced)]!;
     const it = rows[c.mm2]?.[column - 2];
     const ca = air[c.ambientC]?.[xlpe];

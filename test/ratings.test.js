@@ -27,12 +27,12 @@ test("rating refusals identify the complete lookup", () => {
 });
 
 for (const method of ["D", "D1", "D2"]) {
-  test(`IEC refuses buried method ${method} with the missing source`, () => {
+  test(`IEC refuses buried method ${method} without declared soil resistivity`, () => {
     const wire = { ...cable, method, mm2: 10 };
     assert.throws(() => iec.factors(wire, false), {
       name: "RangeError",
       message: `Unsupported IEC rating: method=${method}, material=Cu, mm2=10, insulation=PVC, `
-        + "ambientC=20, grouping=1, loaded=2; buried ratings need a current IEC 60364-5-52 D1/D2 source",
+        + "ambientC=20, grouping=1, loaded=2, soilResistivity=undefined",
     });
   });
 }
@@ -50,4 +50,54 @@ test("TN magnetic check needs no time selection", () => {
   const row = checkCircuit(supply, { ...circuit, cable: wire }, rules);
   assert.equal(row.fault.magneticSeconds, 0.1);
   assert.equal("seconds" in row.fault, false);
+});
+
+const duct = { ...circuit.cable, method: "D1", soilResistivity: 2.5, mm2: 10 };
+
+test("G20 distinguishes ducted and directly buried PVC for both metals", () => {
+  for (const [material, d1, d2] of [["Cu", 64, 70], ["Al", 50, 53]]) {
+    const wire = { ...duct, material, mm2: 16 };
+    assert.equal(iec.factors(wire, true).it, d1);
+    assert.equal(iec.factors({ ...wire, method: "D2" }, true).it, d2);
+  }
+});
+
+test("4D4A, G13, G14 and ABB Table 12 combine once for two touching ducts", () => {
+  const cable = { ...duct, ambientC: 30, soilResistivity: 2, grouping: 2, ci: 0.8 };
+  const row = checkCircuit(supply, { ...circuit, cable }, rules);
+  assert.deepEqual(iec.factors(cable, false), { it: 60, ca: 0.89, cs: 1.05, cg: 0.85 });
+  assert.ok(Math.abs(row.iz - 38.1276) < 1e-9);
+});
+
+test("G14 and G18 use the direct burial column for three touching cables", () => {
+  const cable = { ...duct, method: "D2", grouping: 3, soilResistivity: 3 };
+  assert.deepEqual(iec.factors(cable, true), { it: 54, ca: 1, cs: 0.90, cg: 0.65 });
+});
+
+test("buried ratings refuse unsupported conditions and unverified columns", () => {
+  for (const fields of [
+    { soilResistivity: 0.4 }, { soilResistivity: 3.1 }, { soilResistivity: 1.2 },
+    { ambientC: 5 }, { ambientC: 65 }, { ambientC: 22 }, { grouping: 7 },
+    { insulation: "XLPE" }, { method: "D2", material: "Al" },
+  ]) assert.throws(() => iec.factors({ ...duct, ...fields }, true), RangeError);
+  assert.throws(() => iec.factors({ ...duct, method: "D2" }, false), RangeError);
+});
+
+test("method D selects 6 mm² for 40 A between the 37 and 46 A ratings", () => {
+  // IET Wiring Matters 87 (September 2021), PDF p. 19, Fig. 6, column 6. Synthetic load.
+  const selected = [1.5, 2.5, 4, 6, 10].find(mm2 => checkCircuit(supply, {
+    ...circuit, cable: { ...duct, method: "D", mm2 },
+    loads: [{ phase: "L1", amps: 40, pf: 1 }], device: { ...circuit.device, inA: 40 },
+  }, rules).capacity.pass);
+  assert.equal(selected, 6);
+});
+
+test("D2 at reference conditions meets ABB's worked 157.4 A tabulated requirement at 70 mm²", () => {
+  // ABB Electrical Installation Handbook vol. 2, §2.2, pp. 50–51 (PDF p. 27).
+  // Transfer only the corrected current from the tray example. D2 ratings come from G20.
+  const selected = [35, 50, 70].find(mm2 => checkCircuit({ ...supply, phases: 3 }, {
+    ...circuit, cable: { ...duct, method: "D2", mm2 },
+    loads: [{ phase: "ABC", amps: 157.4, pf: 1 }], device: { ...circuit.device, inA: 157.4 },
+  }, rules).capacity.pass);
+  assert.equal(selected, 70);
 });

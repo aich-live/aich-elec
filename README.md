@@ -54,6 +54,7 @@ Unused phases on a single-phase supply read zero and are excluded from the sprea
 | watts, va, totalVA | W input power, VA, VA |
 | pf, demand by circuit ID, cmin, ci | dimensionless, greater than zero through one |
 | ca, cg, grouping | temperature factor, grouping factor, circuit count including this circuit |
+| soilResistivity, cs | soil thermal resistivity in K·m/W and its dimensionless factor |
 | mm2, cpcMm2, minimumMm2 | mm² |
 | lengthM, ambientC, operatingC | one-way m, °C, °C |
 | rho20, alpha, xOhmKm | Ω·mm²/m at 20 °C, 1/°C, Ω/km per conductor |
@@ -72,6 +73,18 @@ Unused phases on a single-phase supply read zero and are excluded from the sprea
   Air temperatures are 30, 35 and 40 °C. Bunched and enclosed groups (including
   conduit) cover 1–9, 12, 16 and 20 circuits.
   Optional project factor ci defaults to unity. There is no interpolation.
+- For buried multicore PVC, set `method: "D1"` (or `"D"`) for one cable per duct,
+  or `"D2"` for direct burial. Use ground temperature for `ambientC` (10–60 °C in 5 °C
+  steps) and declare `soilResistivity` (0.5, 0.7, 1, 1.5, 2, 2.5 or 3 K·m/W).
+  Reference conditions are 20 °C, 2.5 K·m/W and 0.7 m depth. Assume uniform soil
+  without drying. Capacity is `it × ca × cs × cg × ci`.
+  [Schneider G20][air] gives IEC 60364-5-52:2009 B.52.4 three-loaded ratings
+  for the above sizes except D2 Al (16 and 25 mm² only). Two loaded conductors
+  require ducted armoured Cu per [IET Wiring Matters 87, Fig. 6][duct], BS 7671:2018+A1:2020
+  Appendix 4 Table 4D4A. Other buried combinations, including XLPE, are unverified and omitted.
+  [G13, G14 and G18][air] give ground, soil and touching direct burial factors
+  (B.52.15, B.52.16 and B.52.18). Use 1–9, 12, 16 or 20 circuits for D2 and
+  1–6 for touching ducts ([ABB vol. 2 §2.2 Table 12][buried]). No spacing credit.
 - EIT 2001-56 Table 5-20, [Thai Yazaki Technical Data A24][thai]. Select `ratings: eit`
   with `group1-single`, `group1-multi`, `group2-single` or `group2-multi` for single-core
   or multicore Cu PVC in conduit at 40 °C. One circuit with two or three loaded
@@ -138,3 +151,5 @@ and [the iC60N example after G53][heat] for thermal energy.
 [heat]: https://www.electrical-installation.org/enwiki/Verification_of_the_withstand_capabilities_of_cables_under_short-circuit_conditions
 [rho]: https://www.electrical-installation.org/enwiki/3-phase_short-circuit_current_(Isc)_at_any_point_within_a_LV_installation
 [alpha]: https://policy.asiapacificenergy.org/sites/default/files/edl_technical_standard.pdf#page=64
+[duct]: https://electrical.theiet.org/media/2716/wiring-matters-issue-87-september-2021.pdf#page=19
+[buried]: https://library.e.abb.com/public/a5861200ea7c59fec1256dc50039e0ed/1SDC010001D0201.pdf#page=24

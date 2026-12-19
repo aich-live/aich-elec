@@ -101,16 +101,16 @@ function demand(s: Supply, c: Circuit, phase: Phase, rules: Rules, r1: number) {
 }
 
 function coordination(c: Circuit, rules: Rules, balanced: boolean, ib: number) {
-  const { it, ca, cg } = rules.ratings.factors(c.cable, balanced);
+  const { it, ca, cg, cs = 1 } = rules.ratings.factors(c.cable, balanced);
   const ci = positive(c.cable.ci === undefined ? 1 : c.cable.ci, "ci", 1);
   const adjusted = positive(it, "it") * positive(ca, "ca") * positive(cg, "cg");
-  const iz = positive(adjusted * ci, "iz");
+  const iz = positive(adjusted * positive(cs, "cs") * ci, "iz");
   const { inA } = c.device;
   const i2 = positive(conventional * inA, "i2");
   const limit = positive(1.45 * iz, "overload limit");
   const coordinated = ib <= inA && inA <= iz;
   return {
-    clause: "IEC 60364-4-43 433.1", source: rules.ratings.source, it, ca, cg, ci, iz, i2, limit,
+    clause: "IEC 60364-4-43 433.1", source: rules.ratings.source, it, ca, cg, cs, ci, iz, i2, limit,
     coordinated, overload: i2 <= limit, pass: coordinated && i2 <= limit,
   };
 }
