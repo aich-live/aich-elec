@@ -1,5 +1,5 @@
 // Radial circuit calculations for declared loads and protection.
-// Drop uses the declared temperature. Faults use at least the insulation rating.
+// R/X drop and fault loop use at least the insulation operating temperature.
 import { materials } from "./data/materials.js";
 import sqrt from "@stdlib/math-base-special-sqrt";
 import { conventional, magnetic, magneticSeconds, thermal, touchLimit } from "./data/protection.js";
@@ -55,10 +55,9 @@ function resistance(c: Cable) {
   const { rho20, alpha } = materials[c.material];
   const operating = positive(c.operatingC, "operatingC");
   const hot = Math.max(operating, c.insulation === "PVC" ? 70 : 90);
-  const at = (temp: number) => positive(rho20 * (1 + alpha * (temp - 20)) * c.lengthM, "resistance");
-  const r = at(hot);
+  const r = positive(rho20 * (1 + alpha * (hot - 20)) * c.lengthM, "resistance");
   return {
-    dropR: positive(at(operating) / c.mm2, "dropR"),
+    dropR: positive(r / c.mm2, "dropR"),
     r1: positive(r / c.mm2, "r1"),
     r2: positive(r / c.cpcMm2, "r2"),
   };
@@ -104,7 +103,8 @@ function demand(s: Supply, c: Circuit, phase: Phase, rules: Rules, r1: number) {
 function coordination(c: Circuit, rules: Rules, balanced: boolean, ib: number) {
   const { it, ca, cg } = rules.ratings.factors(c.cable, balanced);
   const ci = positive(c.cable.ci === undefined ? 1 : c.cable.ci, "ci", 1);
-  const iz = positive(positive(it, "it") * positive(ca, "ca") * positive(cg, "cg") * ci, "iz");
+  const adjusted = positive(it, "it") * positive(ca, "ca") * positive(cg, "cg");
+  const iz = positive(adjusted * ci, "iz");
   const { inA } = c.device;
   const i2 = positive(conventional * inA, "i2");
   const limit = positive(1.45 * iz, "overload limit");
@@ -124,14 +124,12 @@ function protection(s: Supply, c: Circuit, rules: Rules, r1: number, r2: number)
       maxDeltaA: touchLimit / ra, pass: volts !== null && volts <= touchLimit,
     };
   }
-  const seconds = c.disconnectS;
-  if (seconds !== 0.4 && seconds !== 5) throw new RangeError("disconnectS");
   const ia = positive(magnetic[c.device.curve] * c.device.inA, "ia");
   const limit = positive(rules.cmin * s.u0 / ia, "loop limit");
   const zs = positive(s.ze + (r1 + r2), "zs");
   return {
-    clause: "IEC 60364-4-41 411.4 / 411.3.2", seconds, magneticSeconds, ia, zs, limit,
-    pass: zs <= limit && magneticSeconds <= seconds,
+    clause: "IEC 60364-4-41 411.4", magneticSeconds, ia, zs, limit,
+    pass: zs <= limit,
   };
 }
 

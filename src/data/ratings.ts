@@ -1,6 +1,6 @@
 // IEC 60364-5-52:2009 C.52.1, B.52.14 and B.52.17.
 // Schneider Electrical Installation Guide G21, G12 and G16 (links in README).
-import type { Ratings } from "../types.js";
+import type { Cable, Ratings } from "../types.js";
 
 // G21 column numbers (including size in column 1), ordered PVC2, PVC3, XLPE2, XLPE3.
 // G21 heads A1 PVC as "2 PVC | 3 PVC", but its values are three then two loaded conductors (as every other
@@ -45,17 +45,30 @@ const bunched: Record<number, number> = {
   12: 0.45, 16: 0.41, 20: 0.38,
 };
 
+function refusal(reason: string, c: Cable, balanced: boolean, detail = "") {
+  const fields = [
+    `method=${c.method}`, `material=${c.material}`, `mm2=${c.mm2}`, `insulation=${c.insulation}`,
+    `ambientC=${c.ambientC}`, `grouping=${c.grouping}`, `loaded=${balanced ? 3 : 2}`,
+  ];
+  return new RangeError(`${reason}: ${fields.join(", ")}${detail}`);
+}
+
 export const iec: Ratings = {
   source: "IEC 60364-5-52:2009 C.52.1, B.52.14, B.52.17",
   factors(c, balanced) {
     const xlpe = Number(c.insulation === "XLPE");
     const rows = c.material === "Cu" ? cu : al;
-    if (!Object.hasOwn(columns, c.method)) throw new RangeError("Unsupported IEC rating");
+    if (!Object.hasOwn(columns, c.method)) {
+      const detail = ["D", "D1", "D2"].includes(c.method)
+        ? "; buried ratings need a current IEC 60364-5-52 D1/D2 source"
+        : "";
+      throw refusal("Unsupported IEC rating", c, balanced, detail);
+    }
     const column = columns[c.method]![2 * xlpe + Number(balanced)]!;
     const it = rows[c.mm2]?.[column - 2];
     const ca = air[c.ambientC]?.[xlpe];
     const cg = bunched[c.grouping];
-    if (!it || !ca || !cg) throw new RangeError("Unsupported IEC rating");
+    if (!it || !ca || !cg) throw refusal("Unsupported IEC rating", c, balanced);
     return { it, ca, cg };
   },
 };
@@ -82,10 +95,12 @@ const conduit: Record<number, readonly number[]> = {
 export const eit: Ratings = {
   source: "EIT 2001-56 Table 5-20 (partial)",
   factors(c, balanced) {
-    if (!Object.hasOwn(offsets, c.method)) throw new RangeError("Unverified EIT rating");
+    if (!Object.hasOwn(offsets, c.method)) {
+      throw refusal("Unverified EIT rating", c, balanced);
+    }
     const it = conduit[c.mm2]?.[offsets[c.method]! + 2 * Number(balanced)];
     if (!it || c.material !== "Cu" || c.insulation !== "PVC"
-      || c.grouping !== 1 || c.ambientC !== 40) throw new RangeError("Unverified EIT rating");
+      || c.grouping !== 1 || c.ambientC !== 40) throw refusal("Unverified EIT rating", c, balanced);
     return { it, ca: 1, cg: 1 };
   },
 };

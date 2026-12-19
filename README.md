@@ -27,7 +27,6 @@ const circuit = {
     drop: { xOhmKm: 0 },
   },
   device: { curve: "B", inA: 16, breakingA: 6000, letThroughA2s: 13225 },
-  disconnectS: 0.4,
 };
 const board = checkBoard(supply, [circuit], rules);
 console.log(board.rows[0]); // Ib 10 A, Iz 27 A, drop 3.5435544 V, Zs 0.67247392 ohm
@@ -59,7 +58,7 @@ Unused phases on a single-phase supply read zero and are excluded from the sprea
 | lengthM, ambientC, operatingC | one-way m, °C, °C |
 | rho20, alpha, xOhmKm | Ω·mm²/m at 20 °C, 1/°C, Ω/km per conductor |
 | mvPerAmpM, vdPercent, maxDropPercent | mV/A/m, %, % |
-| disconnectS, letThroughA2s, k | s, A²s, A·√s/mm² |
+| letThroughA2s, k | A²s, A·√s/mm² |
 
 ## Data sources and scope
 
@@ -77,6 +76,8 @@ Unused phases on a single-phase supply read zero and are excluded from the sprea
   with `group1-single`, `group1-multi`, `group2-single` or `group2-multi` for single-core
   or multicore Cu PVC in conduit at 40 °C. One circuit with two or three loaded
   conductors is supported from 1 through 70 mm² in the catalogue series.
+  [Group 1][groups] covers conduit surrounded by thermal insulation in walls or ceilings.
+  Group 2 covers conduit on a wall or embedded in masonry without thermal insulation.
   Other EIT values are unverified and omitted. Only the capacity data change.
   Protection and voltage criteria remain IEC. Custom ratings implement the exported
   `Ratings` interface with a source and a factors function.
@@ -87,9 +88,8 @@ Unused phases on a single-phase supply read zero and are excluded from the sprea
   current is 1.45 In. B, C and D magnetic thresholds use 5, 10 and 20 times In.
   Coordination and breaking checks use IEC 60364-4-43:2008 433.1 and 434.5.1.
 - IEC 60364-4-41:2005+A1:2017 411.4 and 411.5.3, [Schneider F19][tn] and [F12][tt].
-  The TT threshold is 50 V. TN-S and TN-C-S require a declared 0.4 or 5 s limit.
-  Both use the guaranteed magnetic region within 0.1 s. Slower thermal operation
-  that could satisfy a 5 s limit is outside this model.
+  The TT threshold is 50 V. TN-S and TN-C-S check magnetic operation within 0.1 s.
+  Slower thermal operation and circuit-specific time limits are outside this model.
 
 ## Calculation limits
 
@@ -100,7 +100,7 @@ There is no phasor cancellation, harmonic model, neutral sizing or feeder accumu
 For 2.5 mm² Cu single-phase lighting at unity pf, [G30][drop] gives
 `drop: { mvPerAmpM: 19 }`. Tabulated drop requires a coefficient already
 accounting for topology and power factor. R/X uses linear resistivity correction from
-20 °C, equal line and neutral areas, and the declared operating temperature.
+20 °C, equal line and neutral areas, and the temperature floor below.
 The [Schneider cable resistivity table][rho] gives effective 20 °C values of 0.01851
 for Cu and 0.02941 for Al in Ω·mm²/m. [Table 6.14.1b][alpha] gives temperature
 coefficients of 0.00393 for IACS Cu and 0.00403 for AAC per °C. Material selects both.
@@ -108,9 +108,9 @@ G30 uses rounded coefficients. At 90 °C the linear model gives about 18.88, 1.0
 0.584 V/A/km for the G32 branch, G31 running motor and G32 feeder respectively.
 
 TN requires positive Ze and adds hot line and CPC resistances without loop reactance.
-For r1 and r2 the temperature is the greater of operatingC and the insulation rating
+For dropR, r1 and r2 the temperature is the greater of operatingC and the insulation rating
 (70 °C PVC or 90 °C XLPE). Higher inputs do not change the thermal k assumptions.
-The dropR field uses operatingC. TT ignores Ze.
+TT ignores Ze.
 
 TT requires supply ra and checks `rcd: { deltaA: 0.03, type: "A" }` using the declared
 sensitivity. Missing RCD protection fails TT. Type is recorded only. RCD selection,
@@ -119,12 +119,17 @@ Supply prospective current applies at every device. The adiabatic check needs a 
 upper bound on let-through energy covering both fault paths for clearing times up to 5 s.
 The verdict covers only the listed calculations.
 
+The [G32 example][drop] rounds the feeder to 4.4 V line-line and 2.54 V line-neutral.
+With K = 19 the total rounds to 10.1 V (4.4%).
+This total uses tabulated coefficients and the rounded feeder contribution.
+
 Worked checks in `test/check.test.js` use Schneider Electrical Installation Guide
 [examples G31 and G32][drop] for individual cable drops, [F11][tt] for TT sensitivity
 and [the iC60N example after G53][heat] for thermal energy.
 
 [ratings]: https://www.electrical-installation.org/enwiki/Recommended_simplified_approach_for_cable_sizing
 [air]: https://www.electrical-installation.org/enwiki/General_method_for_cable_sizing
+[groups]: https://www.diw.go.th/safety/wp-content/uploads/2021/07/electrical_systemV.63.pdf#page=141
 [thai]: https://www.poonsincable.co.th/wp-content/uploads/2020/01/YAZAKI.pdf#page=33
 [abb]: https://library.e.abb.com/public/c874b174d67c4892b7d28f5b94aa48b9/B_ELSB_Cat_2022_01_MCBs.pdf#page=6
 [tn]: https://www.electrical-installation.org/enwiki/TN_system_-_Principle

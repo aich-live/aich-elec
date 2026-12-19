@@ -42,7 +42,6 @@ export interface Circuit {
     letThroughA2s: number;
   };
   rcd?: { deltaA: number; type: string };
-  disconnectS?: 0.4 | 5;
 }
 
 export interface Ratings {

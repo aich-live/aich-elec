@@ -12,7 +12,7 @@ const cable = {
 const device = { curve: "B", inA: 16, breakingA: 6000, letThroughA2s: 13225 };
 const rules = { ratings: iec, demand: { a: 1, b: 0.5 }, maxDropPercent: 5, cmin: 0.95 };
 const circuit = {
-  id: "a", cable, device, disconnectS: 0.4, loads: [{ phase: "L1", watts: 2300, pf: 1 }],
+  id: "a", cable, device, loads: [{ phase: "L1", watts: 2300, pf: 1 }],
 };
 function run(changes = {}, wire = {}, source = {}, options = {}) {
   return checkCircuit({ ...supply, ...source }, { ...circuit, cable: { ...cable, ...wire }, ...changes },
@@ -28,6 +28,9 @@ test("Schneider Electrical Installation Guide G31 example 1, running motor cable
   // Published 15 V at terminals includes 10 V upstream.
   assert.equal(row.drop.volts, 5);
   assert.equal(row.vdPercent, 1.25);
+  const total = 10 + row.drop.volts;
+  assert.equal(total, 15);
+  assert.equal(total * 100 / supply.lineVoltage, 3.75);
 });
 
 test("Schneider Electrical Installation Guide G32 example 2, feeder to lighting", () => {
@@ -66,7 +69,7 @@ test("TN hot loop, resistive drop, equal breaking capacity and independent failu
   assert.equal(run({}, { cpcMm2: 0.75 }).thermal.cpc, false);
   assert.equal(run({}, { mm2: 1.5 }, { prospectiveA: 6001 }).breaking.pass, false);
   for (const [curve, ia] of [["B", 80], ["C", 160], ["D", 320]]) {
-    const result = run({ device: { ...device, curve }, disconnectS: 5 }, {},
+    const result = run({ device: { ...device, curve } }, {},
       { system: "TN-C-S", ze: 0.4 });
     assert.equal(result.fault.ia, ia);
     assert.equal(result.pass, curve !== "D");
@@ -101,7 +104,7 @@ test("reject incomplete or contradictory declarations", () => {
   assert.throws(() => run({}, { mm2: NaN }));
   assert.throws(() => run({ loads: [{ phase: "L1", amps: 2 }] }));
   assert.throws(() => run({ loads: [{ phase: "L2", amps: 1, pf: 1 }] }, {}, { phases: 1 }));
-  assert.throws(() => run({ disconnectS: undefined }));
+  assert.equal("seconds" in run().fault, false);
   assert.throws(() => run({}, {}, { system: "TT" }));
   assert.throws(() => checkBoard(supply, [circuit, circuit], rules));
 });
@@ -179,11 +182,12 @@ test("7 kW oven on B16 fails at full current despite board diversity", () => {
   close(board.totalVA, 3500);
 });
 
-test("fault loop uses at least the insulation limit while drop tracks operating temperature", () => {
+test("fault loop and R/X drop share the insulation temperature floor", () => {
   for (const [insulation, limit] of [["PVC", 70], ["XLPE", 90]]) {
     const at = operatingC => run({}, { insulation, operatingC });
     close(at(30).zs, at(limit).zs);
-    assert.ok(at(30).drop.volts < at(limit).drop.volts);
+    close(at(30).drop.volts, at(limit).drop.volts);
+    assert.ok(at(limit + 5).drop.volts > at(limit).drop.volts);
     assert.ok(at(limit + 5).zs > at(limit).zs);
   }
 });
@@ -243,19 +247,19 @@ function hotDrop(mm2, phase, amps, lengthM, pf) {
     { mm2, lengthM, insulation: "XLPE", operatingC: 90, drop: { xOhmKm: 0.08 } }).drop.volts;
 }
 
-test("G30 R/X coefficients at 90 C within 2% of rounded table", () => {
+test("R/X estimates compared with G30 coefficients at 90 C within 2% of rounded table", () => {
   for (const [size, phase, pf, expected] of [[2.5, "L1", 1, 19], [35, "ABC", 0.8, 1], [70, "ABC", 1, 0.59]]) {
     assert.ok(Math.abs(hotDrop(size, phase, 1, 1000, pf) / expected - 1) < 0.02);
   }
 });
 
-test("G31 running motor including upstream drop from R/X", () => {
+test("R/X motor estimate compared with the G31 running total", () => {
   const volts = hotDrop(35, "ABC", 100, 50, 0.8);
   close(volts, 5.087696547801925);
   assert.ok(Math.abs(10 + volts - 15) < 0.1);
 });
 
-test("G32 lighting branch plus feeder converted to line-neutral from R/X", () => {
+test("R/X estimate for the G32 geometry with a line-neutral feeder contribution", () => {
   const feeder = hotDrop(70, "ABC", 150, 50, 1);
   const branch = hotDrop(2.5, "L1", 20, 20, 1);
   close(feeder, 4.380004081861308);
