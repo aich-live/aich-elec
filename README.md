@@ -1,50 +1,98 @@
 # aich-elec
 
-TypeScript and ESM for Node.js 22+. The functions evaluate declared radial AC circuits.
-They do not select conductors, assign phases, route cables or infer loads.
+Calculate load current, cable capacity, voltage drop and protection checks for radial AC circuits.
 
-Run `npm ci` before building or testing. `npm test` runs aich-numcheck, TypeScript and
-`node --test`. `npm run prepack` builds JavaScript and declarations in `dist`.
+[![CI](https://github.com/aich-live/aich-elec/actions/workflows/ci.yml/badge.svg)](https://github.com/aich-live/aich-elec/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/aich-elec)](https://www.npmjs.com/package/aich-elec)
+[![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue)](#license)
 
-## One circuit
+## What it does
 
-The example uses synthetic project inputs. The demand factor, voltage limit
-and device energy must come from the project and device data.
+- Sum circuit loads in W or A and apply board demand factors (IEC 60364-1:2005 §311).
+- Correct current ratings for temperature and grouping (IEC 60364-5-52:2009 Annexes B and C or EIT 2001-56).
+- Calculate drop in V and % from cable length in m and area in mm² (IEC 60364-5-52:2009 Annex G).
+- Check overload and short-circuit protection (IEC 60364-4-43:2008 §§433.1 and 434.5).
+- Check TN fault loops or TT touch voltage (IEC 60364-4-41:2005+A1:2017 §§411.4–5).
+
+## Install
+
+Run `npm install aich-elec`. Use ES modules with Node.js 22+ on Linux, macOS or Windows.
+
+## Quick start
+
+<!-- #region quick -->
+Check a synthetic 2.3 kW load. Print design current (A), corrected rating (A), drop (V) and circuit status.
 
 ```js
-import { checkBoard, iec } from "aich-elec";
-
-const supply = {
-  system: "TN-S", phases: 1, u0: 230, lineVoltage: 400, ze: 0.2, prospectiveA: 6000,
-};
-const rules = { ratings: iec, demand: { kitchen: 1 }, maxDropPercent: 5, cmin: 0.95 };
-const circuit = {
-  id: "kitchen",
-  loads: [{ phase: "L1", watts: 2300, pf: 1 }],
-  cable: {
-    material: "Cu", insulation: "PVC", method: "C", mm2: 2.5, cpcMm2: 1.5,
-    lengthM: 20, grouping: 1, ambientC: 30, operatingC: 70,
-    drop: { xOhmKm: 0 },
-  },
-  device: { curve: "B", inA: 16, breakingA: 6000, letThroughA2s: 13225 },
-};
-const board = checkBoard(supply, [circuit], rules);
-console.log(board.rows[0]); // Ib 10 A, Iz 27 A, drop 3.5435544 V, Zs 0.67247392 ohm
+import { checkCircuit, iec } from "aich-elec";
+const s = { system: "TN-S", phases: 1, u0: 230, lineVoltage: 400, ze: 0.2, prospectiveA: 6000 };
+const rules = { ratings: iec, demand: { line: 1 }, maxDropPercent: 5, cmin: 0.95 };
+const device = { curve: "B", inA: 16, breakingA: 6000, letThroughA2s: 13225 };
+const cable = { material: "Cu", insulation: "PVC", method: "C", mm2: 2.5, cpcMm2: 1.5,
+  lengthM: 20, grouping: 1, ambientC: 30, operatingC: 70, drop: { xOhmKm: 0 } };
+const loads = [{ phase: "L1", watts: 2300, pf: 1 }];
+const circuit = { id: "line", loads, device, cable };
+const row = checkCircuit(s, circuit, rules);
+console.log(row.ib, row.iz, row.drop.volts.toFixed(4), row.pass);
 ```
 
-`checkCircuit(supply, circuit, rules)` returns one schedule row. Each row includes the
-declared equipment, full design current, capacity, drop, fault, thermal and breaking results.
-The clause fields identify the applied criteria. A failed criterion sets `pass` to false.
-Invalid declarations and unsupported table entries throw. Board IDs must be unique.
-Board totals apply the rule set's demand factors to apparent power and phase currents.
-Optional rules `incomerA` (positive) and `maxSpreadA` (nonnegative) limit the largest
-phase current and maximum phase difference in amperes. Equality passes. The board
-reports `incomer` and `imbalance` as "pass", "fail" or "not assessed" for an absent limit.
-Board `pass` is false for any failed row or limit, true when all rows and both limits
-pass, and null otherwise. The example omits both limits, so board.pass is null.
-Unused phases on a single-phase supply read zero and are excluded from the spread.
+```text
+10 27 3.5436 true
+```
+<!-- #endregion quick -->
 
-## Units
+## API
+
+<!-- #region api -->
+### checkCircuit
+
+    checkCircuit(s: Supply, c: Circuit, rules: Rules)
+
+| Parameter | Unit | Meaning |
+| --- | --- | --- |
+| s | V, Ω, A | Supply voltages, earthing and prospective fault current |
+| c | W or A, m, mm² | One radial circuit with loads, cable and device |
+| rules | %, ratios | Rating provider, demand factors and limits |
+
+Returns a row with `design`, `capacity`, `drop`, `fault`, `thermal`, `breaking` and `warnings`.
+Check `ib`, `iz`, `vdPercent` and `zs` (null for TT). Any failed check sets `pass` to false.
+Invalid ranges, mixed phases, missing demand factors and unsupported ratings raise `RangeError`.
+
+### checkBoard
+
+    checkBoard(s: Supply, circuits: readonly Circuit[], rules: Rules)
+
+| Parameter | Unit | Meaning |
+| --- | --- | --- |
+| s | V, Ω, A | Common supply |
+| circuits | list | Nonempty schedule with unique IDs |
+| rules | A, %, ratios | Circuit rules and optional board limits |
+
+Returns full-load `rows`, demand-adjusted `totalVA` and `phaseA`, and the largest phase difference
+`spreadA`. Single-phase spread and unused currents are zero. Optional positive `incomerA` limits
+the largest current. Nonnegative `maxSpreadA` limits spread. Equality passes.
+Each of `incomer` and `imbalance` reports pass, fail or not assessed.
+Board `pass` is false for any failure, true if all checks pass and null if limits remain unassessed.
+Circuit errors propagate. Empty schedules, duplicate IDs, invalid limits and overflow raise `RangeError`.
+
+### Input types and rating providers
+
+| Export | Fields and purpose |
+| --- | --- |
+| Phase | L1, L2, L3 or balanced ABC |
+| Supply | phases (1 or 3), u0, lineVoltage, prospectiveA, system (TN-S or TN-C-S with ze, TT with ra) |
+| Load | phase and either watts with pf or amps with optional pf (required for R/X) |
+| Circuit | id, loads, cable, device (B/C/D curve, inA, breakingA, letThroughA2s), optional rcd (type, deltaA) |
+| Cable | material, insulation, method, mm2, cpcMm2, lengthM, grouping, ambientC, operatingC and drop |
+| Rules | ratings, demand keyed by ID, maxDropPercent, cmin and optional board limits |
+| Ratings | source string and factors(cable, balanced) returning it, ca, cg and optional cs |
+| iec, eit | Built-in Ratings objects for the tables below |
+
+Use one drop field, `mvPerAmpM` or `xOhmKm`. Set `soilResistivity` for buried cables and
+optional `ci` for extra derating. The balanced flag selects three loaded conductors instead of two.
+Both providers reject missing table entries with `RangeError`.
+
+### Units
 
 | Fields | Units or domain |
 | --- | --- |
@@ -61,14 +109,14 @@ Unused phases on a single-phase supply read zero and are excluded from the sprea
 | mvPerAmpM, vdPercent, maxDropPercent | mV/A/m, %, % |
 | letThroughA2s, k | A²s, A·√s/mm² |
 
-## Data sources and scope
+### Rating tables and protection criteria
 
 - IEC 60364-5-52:2009 C.52.1, [Schneider G21][ratings]. `iec` uses methods A1, A2, B1, B2, C and E,
   two loaded conductors for a phase-neutral circuit and three for balanced loads.
   Cu sizes are 1.5, 2.5, 4, 6, 10, 16, 25, 35, 50 and 70 mm². Al spans 2.5 through
   25 mm² in the same series. Both PVC and XLPE are supported. Dashes are unavailable.
   G21 labels A1 PVC columns 3 and 4 as two and three loaded conductors respectively.
-  This gives 18 A and 19.5 A respectively at 2.5 mm² Cu.
+  The library reverses those columns and returns 19.5 A and 18 A respectively at 2.5 mm² Cu.
 - IEC 60364-5-52:2009 B.52.14 and B.52.17, [Schneider G12 and G16][air].
   Air temperatures are 30, 35 and 40 °C. Bunched and enclosed groups (including
   conduit) cover 1–9, 12, 16 and 20 circuits.
@@ -108,7 +156,73 @@ Unused phases on a single-phase supply read zero and are excluded from the sprea
   The TT threshold is 50 V. TN-S and TN-C-S check magnetic operation within 0.1 s.
   Slower thermal operation and circuit-specific time limits are outside this model.
 
-## Calculation limits
+<!-- #endregion api -->
+
+## Worked examples
+
+<!-- #region worked -->
+### Lighting branch
+
+[Schneider G30 and G32][drop] give the tabulated approach. At 19 mV/A/m, 20 A over 20 m
+drops 7.6 V. The example checks the branch alone.
+
+```js
+import { checkCircuit, iec } from "aich-elec";
+const s = { system: "TN-S", phases: 1, u0: 230, lineVoltage: 400, ze: 0.2, prospectiveA: 6000 };
+const rules = { ratings: iec, demand: { line: 1 }, maxDropPercent: 5, cmin: 0.95 };
+const device = { curve: "B", inA: 20, breakingA: 6000, letThroughA2s: 13225 };
+const cable = { material: "Cu", insulation: "PVC", method: "C", mm2: 2.5, cpcMm2: 1.5,
+  lengthM: 20, grouping: 1, ambientC: 30, operatingC: 70, drop: { mvPerAmpM: 19 } };
+const loads = [{ phase: "L1", amps: 20 }];
+const circuit = { id: "line", loads, device, cable };
+const row = checkCircuit(s, circuit, rules);
+console.log(row.ib, row.iz, row.drop.volts.toFixed(4), row.pass);
+```
+
+```text
+20 27 7.6000 true
+```
+
+### Board demand
+
+At 230 V the load draws 10 A. A synthetic demand factor of 0.8 gives 8 A and 1840 VA
+at the board. The circuit still carries its full design current.
+
+```js
+import { checkBoard, iec } from "aich-elec";
+const s = { system: "TN-S", phases: 1, u0: 230, lineVoltage: 400, ze: 0.2, prospectiveA: 6000 };
+const rules = { ratings: iec, demand: { line: 0.8 }, maxDropPercent: 5, cmin: 0.95 };
+const device = { curve: "B", inA: 16, breakingA: 6000, letThroughA2s: 13225 };
+const cable = { material: "Cu", insulation: "PVC", method: "C", mm2: 2.5, cpcMm2: 1.5,
+  lengthM: 20, grouping: 1, ambientC: 30, operatingC: 70, drop: { xOhmKm: 0 } };
+const loads = [{ phase: "L1", watts: 2300, pf: 1 }];
+const circuit = { id: "line", loads, device, cable };
+const result = checkBoard(s, [circuit], { ...rules, incomerA: 16, maxSpreadA: 0 });
+console.log(result.rows[0].ib, result.phaseA.L1, result.totalVA, result.pass);
+```
+
+```text
+10 8 1840 true
+```
+<!-- #endregion worked -->
+
+## Validation
+
+<!-- #region validation -->
+[Calculation tests](https://github.com/aich-live/aich-elec/blob/main/test/check.test.js) compare individual drops with
+[Schneider G31 and G32][drop], TT sensitivity with [F11][tt] and thermal energy with
+[the iC60N example after G53][heat].
+[Rating tests](https://github.com/aich-live/aich-elec/blob/main/test/ratings.test.js) cover table selection, corrections and refusals.
+[Lighting tests](https://github.com/aich-live/aich-elec/blob/main/test/readme.test.js) check rounding.
+[Three executable examples](https://github.com/aich-live/aich-elec/blob/main/test/examples.mjs) compare stdout exactly.
+<!-- #endregion validation -->
+
+## Limits
+
+<!-- #region limits -->
+Declare all equipment and phases. The library does not route cables or choose conductor sizes.
+Use project-specific limits, demand factors and device data. A pass covers only these checks.
+
 
 Each circuit uses L1, L2, L3 or balanced ABC throughout. Single-phase supplies use L1.
 Use watts with lagging pf or amps. Amp inputs also require pf for the R/X method.
@@ -140,10 +254,26 @@ The [G32 example][drop] rounds the feeder to 4.4 V line-line and 2.54 V line-neu
 With K = 19 the total rounds to 10.1 V (4.4%).
 This total uses tabulated coefficients and the rounded feeder contribution.
 
-Worked checks in `test/check.test.js` use Schneider Electrical Installation Guide
-[examples G31 and G32][drop] for individual cable drops, [F11][tt] for TT sensitivity
-and [the iC60N example after G53][heat] for thermal energy.
+<!-- #endregion limits -->
 
+## Determinism and platforms
+
+The built-in tables and calculations use no clock, network or random state.
+CI runs Node.js 22 on Linux (x64 and Arm64), macOS and Windows. Round only for display.
+
+## Development
+
+Run `npm ci`, then `npm run build`. Run `npm test` for lint, compilation and tests or
+`node --test test/examples.mjs` after building for examples alone.
+Use `npm run site:dev` for local preview and `npm run site:build` for static HTML.
+
+## License
+
+MIT OR Apache-2.0. Copyright 2026 aich-live contributors. See NOTICE, LICENSE-MIT and LICENSE-APACHE.
+IEC and EIT retain their standards. The linked guides identify the data and worked checks.
+The @stdlib square root dependency uses Apache-2.0.
+
+<!-- #region sources -->
 [ratings]: https://www.electrical-installation.org/enwiki/Recommended_simplified_approach_for_cable_sizing
 [air]: https://www.electrical-installation.org/enwiki/General_method_for_cable_sizing
 [groups]: https://www.diw.go.th/safety/wp-content/uploads/2021/07/electrical_systemV.63.pdf#page=141
@@ -157,3 +287,4 @@ and [the iC60N example after G53][heat] for thermal energy.
 [alpha]: https://policy.asiapacificenergy.org/sites/default/files/edl_technical_standard.pdf#page=64
 [duct]: https://electrical.theiet.org/media/2716/wiring-matters-issue-87-september-2021.pdf#page=19
 [buried]: https://library.e.abb.com/public/a5861200ea7c59fec1256dc50039e0ed/1SDC010001D0201.pdf#page=24
+<!-- #endregion sources -->

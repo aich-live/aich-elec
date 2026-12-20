@@ -1,0 +1,8 @@
+# Changelog
+
+## 0.1.1
+
+- Document circuit and board checks with executable examples and correct the A1 PVC column description.
+- Add a cable sizing and voltage drop calculator, API reference and validation guide.
+- Add repository and homepage links and a tag workflow for release archives and npm staging.
+- Keep calculation behavior unchanged.
