@@ -3,23 +3,38 @@
 Calculate load current, cable capacity, voltage drop and protection checks for radial AC circuits.
 
 [![CI](https://github.com/aich-live/aich-elec/actions/workflows/ci.yml/badge.svg)](https://github.com/aich-live/aich-elec/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/aich-elec)](https://www.npmjs.com/package/aich-elec)
 [![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue)](#license)
 
-## What it does
+## Why use it
+<!-- #region why -->
+- Apply demand factors at the board while checking each cable at full load.
+- Correct cable ratings for temperature and grouping. Unsupported combinations raise an error.
+- Calculate voltage drop from resistance and reactance or a supplied mV/A/m coefficient.
+- See overload, TN loop or TT touch voltage, thermal withstand and breaking checks separately.
 
-- Sum circuit loads in W or A and apply board demand factors (IEC 60364-1:2005 §311).
-- Correct current ratings for temperature and grouping (IEC 60364-5-52:2009 Annexes B and C or EIT 2001-56).
-- Calculate drop in V and % from cable length in m and area in mm² (IEC 60364-5-52:2009 Annex G).
-- Check overload and short-circuit protection (IEC 60364-4-43:2008 §§433.1 and 434.5).
-- Check TN fault loops or TT touch voltage (IEC 60364-4-41:2005+A1:2017 §§411.4–5).
+You supply the route, cable size and protective device. The library does not select them.
+<!-- #endregion why -->
+
+## Performance
+<!-- #region performance -->
+Median throughput for the default dwelling on @@MACHINE@@ with @@RUNTIME@@, excluding setup and drawing.
+
+| Calculation | Result |
+| --- | --- |
+| 12 circuits per board | @@BOARDS_PER_S@@ boards/s |
+| [G31/G32 drops][drop], [F11 touch voltage][tt], [G53 withstand][heat] | @@MATCHES@@ of 4 agree |
+<!-- #endregion performance -->
 
 ## Install
+<!-- #region install -->
+Use ES modules with Node.js 22 or later.
 
-Run `npm install aich-elec`. Use ES modules with Node.js 22+ on Linux, macOS or Windows.
+```
+npm install https://github.com/aich-live/aich-elec/releases/download/v0.1.0/aich-elec-0.1.0.tgz
+```
+<!-- #endregion install -->
 
 ## Quick start
-
 <!-- #region quick -->
 Check a synthetic 2.3 kW load. Print design current (A), corrected rating (A), drop (V) and circuit status.
 
@@ -42,7 +57,6 @@ console.log(row.ib, row.iz, row.drop.volts.toFixed(4), row.pass);
 <!-- #endregion quick -->
 
 ## API
-
 <!-- #region api -->
 ### checkCircuit
 
@@ -155,11 +169,9 @@ Both providers reject missing table entries with `RangeError`.
 - IEC 60364-4-41:2005+A1:2017 411.4 and 411.5.3, [Schneider F19][tn] and [F12][tt].
   The TT threshold is 50 V. TN-S and TN-C-S check magnetic operation within 0.1 s.
   Slower thermal operation and circuit-specific time limits are outside this model.
-
 <!-- #endregion api -->
 
 ## Worked examples
-
 <!-- #region worked -->
 ### Lighting branch
 
@@ -207,7 +219,6 @@ console.log(result.rows[0].ib, result.phaseA.L1, result.totalVA, result.pass);
 <!-- #endregion worked -->
 
 ## Validation
-
 <!-- #region validation -->
 [Calculation tests](https://github.com/aich-live/aich-elec/blob/main/test/check.test.js) compare individual drops with
 [Schneider G31 and G32][drop], TT sensitivity with [F11][tt] and thermal energy with
@@ -218,11 +229,9 @@ console.log(result.rows[0].ib, result.phaseA.L1, result.totalVA, result.pass);
 <!-- #endregion validation -->
 
 ## Limits
-
 <!-- #region limits -->
 Declare all equipment and phases. The library does not route cables or choose conductor sizes.
 Use project-specific limits, demand factors and device data. A pass covers only these checks.
-
 
 Each circuit uses L1, L2, L3 or balanced ABC throughout. Single-phase supplies use L1.
 Use watts with lagging pf or amps. Amp inputs also require pf for the R/X method.
@@ -253,7 +262,6 @@ The verdict covers only the listed calculations.
 The [G32 example][drop] rounds the feeder to 4.4 V line-line and 2.54 V line-neutral.
 With K = 19 the total rounds to 10.1 V (4.4%).
 This total uses tabulated coefficients and the rounded feeder contribution.
-
 <!-- #endregion limits -->
 
 ## Determinism and platforms
