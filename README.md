@@ -17,12 +17,12 @@ You supply the route, cable size and protective device. The library does not sel
 
 ## Performance
 <!-- #region performance -->
-Median throughput for the default dwelling on @@MACHINE@@ with @@RUNTIME@@, excluding setup and drawing.
+Median throughput for the default dwelling on Intel Xeon Platinum 8255C at 2.50 GHz (Linux x64) with Node.js v22.23.3, excluding setup and drawing.
 
 | Calculation | Result |
 | --- | --- |
-| 12 circuits per board | @@BOARDS_PER_S@@ boards/s |
-| [G31/G32 drops][drop], [F11 touch voltage][tt], [G53 withstand][heat] | @@MATCHES@@ of 4 agree |
+| 12 circuits per board | 97,009 boards/s |
+| [G31/G32 drops][drop], [F11 touch voltage][tt], [G53 withstand][heat] | 4 of 4 agree |
 <!-- #endregion performance -->
 
 ## Install
