@@ -5,6 +5,12 @@ Calculate load current, cable capacity, voltage drop and protection checks for r
 [![CI](https://github.com/aich-live/aich-elec/actions/workflows/ci.yml/badge.svg)](https://github.com/aich-live/aich-elec/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue)](#license)
 
+[![Dwelling board with cable, voltage drop and protection results for each circuit](https://raw.githubusercontent.com/aich-live/aich-elec/main/docs/demo.webp)](https://elec.aich.live)
+
+**[Live demo](https://elec.aich.live)** · [Guide](https://elec.aich.live/guide) · [Examples](https://elec.aich.live/examples) · [API](https://elec.aich.live/api) · [Validation](https://elec.aich.live/validation)
+
+**Speed:** 97,009 twelve-circuit boards per second in Node.js. [Conditions and more figures](#performance)
+
 ## Why use it
 <!-- #region why -->
 - Apply demand factors at the board while checking each cable at full load.
