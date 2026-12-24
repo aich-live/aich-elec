@@ -2,7 +2,8 @@
 
 How other projects and public guides solve the parts of low-voltage design that `aich-elec` does not cover.
 One page for each gap: who solves it, how, which inputs it needs, where the numbers come from and how a
-result can be verified. The pages describe methods, not functions of the library.
+result can be verified. Selection became `chooseCircuit` in 0.2.0. The
+other pages describe methods, not functions of the library.
 
 | Page | Gap |
 | --- | --- |

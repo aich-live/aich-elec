@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.1.1
+## 0.2.0
 
+- Add `chooseCircuit`, which picks the smallest passing device and cable size from an offer.
+- Add `assessCircuit`, which assesses each criterion of a partly declared circuit and lists its missing fields.
+- Add the optional `soilMethods` field to `Ratings` and export the `CircuitRow` and `RatedCable` types.
+- Raise `RangeError` instead of `TypeError` when the device, rating provider, demand factors or RCD type are absent.
 - Document circuit and board checks with executable examples and correct the A1 PVC column description.
 - Add a cable sizing and voltage drop calculator, API reference and validation guide.
 - Add repository and homepage links and a tag workflow for release archives and npm staging.
-- Keep calculation behavior unchanged.
+- Keep every result of `checkCircuit` and `checkBoard` for complete input unchanged, bit for bit.

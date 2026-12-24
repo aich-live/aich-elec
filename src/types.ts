@@ -45,9 +45,15 @@ export interface Circuit {
   rcd?: { deltaA: number; type: string };
 }
 
+/** The cable fields a rating may depend on. */
+export type RatedCable = Pick<Cable, "material" | "insulation" | "method" | "mm2" | "grouping" | "ambientC"
+  | "soilResistivity">;
+
 export interface Ratings {
   source: string;
-  factors(cable: Cable, balanced: boolean): { it: number; ca: number; cg: number; cs?: number };
+  /** Methods whose rating needs soilResistivity. */
+  soilMethods?: readonly string[];
+  factors(cable: RatedCable, balanced: boolean): { it: number; ca: number; cg: number; cs?: number };
 }
 
 export interface Rules {
@@ -58,3 +64,11 @@ export interface Rules {
   maxSpreadA?: number;
   cmin: number;
 }
+
+/** The keys of a circuit row that carry a verdict. */
+export type Criterion = "capacity" | "drop" | "fault" | "thermal" | "breaking";
+
+/** The same declaration with any field absent. A rating provider is given whole. */
+export type Declared<T> = T extends Ratings | string | number ? T
+  : T extends readonly (infer U)[] ? readonly Declared<U>[]
+    : { [K in keyof T]?: Declared<T[K]> };

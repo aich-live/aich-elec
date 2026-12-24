@@ -1,6 +1,8 @@
 // Buried multicore PVC circuits. See README for source links and installation limits.
 // D and D1 use separate touching ducts, D2 uses touching directly buried cables.
-import type { Cable } from "../types.js";
+import type { RatedCable } from "../types.js";
+
+export const buriedMethods: readonly string[] = ["D", "D1", "D2"];
 
 type Pair = readonly [number, number | null];
 
@@ -41,7 +43,7 @@ const direct: Record<number, number> = {
   12: 0.36, 16: 0.32, 20: 0.29,
 };
 
-export function buried(c: Cable, balanced: boolean) {
+export function buried(c: RatedCable, balanced: boolean) {
   const rho = c.soilResistivity;
   if (c.insulation !== "PVC" || rho === undefined || !Number.isFinite(rho)) return;
   const column = c.method === "D2" ? 1 : 0;

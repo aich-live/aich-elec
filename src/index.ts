@@ -5,6 +5,9 @@ import type { Circuit, Rules, Supply } from "./types.js";
 
 export * from "./types.js";
 export { checkCircuit };
+export type { CircuitRow } from "./check.js";
+export * from "./assess.js";
+export * from "./choose.js";
 export { iec, eit } from "./data/ratings.js";
 
 type Assessment = "pass" | "fail" | "not assessed";

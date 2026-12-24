@@ -17,8 +17,10 @@ Calculate load current, cable capacity, voltage drop and protection checks for r
 - Correct cable ratings for temperature and grouping. Unsupported combinations raise an error.
 - Calculate voltage drop from resistance and reactance or a supplied mV/A/m coefficient.
 - See overload, TN loop or TT touch voltage, thermal withstand and breaking checks separately.
+- Choose the smallest passing pair from the devices and cable sizes you offer.
+- Assess each criterion of a partly declared circuit and list the fields it still needs.
 
-You supply the route, cable size and protective device. The library does not select them.
+You supply the route, loads, limits, device data and offered sizes. The library has no defaults for them.
 <!-- #endregion why -->
 
 ## Performance
@@ -95,6 +97,47 @@ Each of `incomer` and `imbalance` reports pass, fail or not assessed.
 Board `pass` is false for any failure, true if all checks pass and null if limits remain unassessed.
 Circuit errors propagate. Empty schedules, duplicate IDs, invalid limits and overflow raise `RangeError`.
 
+### chooseCircuit
+
+    chooseCircuit(s: Supply, draft: Draft, offer: Offer, rules: Rules)
+
+| Parameter | Meaning |
+| --- | --- |
+| s, rules | As for checkCircuit |
+| draft | A circuit without `device`, and a cable without `mm2`, `cpcMm2` and `drop` |
+| offer | `devices` as in Circuit, and `sizes` with `mm2`, `cpcMm2` and `drop` |
+
+Devices are tried by `inA`, then sizes by `mm2`. The first pair that passes `checkCircuit` is returned.
+Devices of equal rating keep the order of the offer. The result has one of three `status` values.
+
+| status | Other fields |
+| --- | --- |
+| `chosen` | `circuit`, its `row`, `smaller` and `unrated` |
+| `above devices` | `ib` and `largestA`. Divide the load between circuits or offer a larger device |
+| `no size` | `ib`, every trial in `trials`, and `unrated` |
+
+A trial has `inA`, `mm2` and the criteria it `failed`. `smaller` is the trial of the next smaller rated size
+with the same device, or null if none is offered. `unrated` lists offered sizes that the rating provider
+refuses. They are never reported as failures. If no offered size is rated, the provider's `RangeError` is raised.
+Empty offers, repeated sizes or devices, and invalid values anywhere in the offer raise `RangeError`.
+
+### assessCircuit
+
+    assessCircuit(s: Declared<Supply>, c: Declared<Circuit>, rules: Declared<Rules>)
+
+Any field may be absent. `capacity`, `drop`, `fault`, `thermal` and `breaking` are each the row that
+`checkCircuit` returns, or `{ missing }` with the paths that criterion needs, such as
+`circuit.cable.lengthM`, `supply.ze` or `rules.maxDropPercent`. `pass` is false if any criterion fails, true if
+all pass and null otherwise. `ib` is null until the loads and their voltage are declared.
+
+- A load needs watts or amps. The path of an absent value ends in `watts`. An empty load list counts as absent.
+- Fields that depend on an undeclared choice are not listed before it. The earthing system decides between `ze`
+  and `ra`, the drop method between a coefficient and reactance, and the load phase between `u0` and `lineVoltage`.
+- An absent demand factor, circuit ID or `supply.phases` blocks no criterion.
+- TT without `rcd` fails, as in `checkCircuit`.
+- A present but invalid value raises `RangeError`, whichever criterion uses it. So does a rating table
+  without the declared combination, once every field of the capacity check is present.
+
 ### Input types and rating providers
 
 | Export | Fields and purpose |
@@ -105,12 +148,17 @@ Circuit errors propagate. Empty schedules, duplicate IDs, invalid limits and ove
 | Circuit | id, loads, cable, device (B/C/D curve, inA, breakingA, letThroughA2s), optional rcd (type, deltaA) |
 | Cable | material, insulation, method, mm2, cpcMm2, lengthM, grouping, ambientC, operatingC and drop |
 | Rules | ratings, demand keyed by ID, maxDropPercent, cmin and optional board limits |
-| Ratings | source string and factors(cable, balanced) returning it, ca, cg and optional cs |
+| Ratings | source string, factors(cable, balanced) returning it, ca, cg and optional cs, and optional soilMethods |
+| RatedCable | Cable fields a rating may depend on: material, insulation, method, mm2, grouping, ambientC, soilResistivity |
+| Device, Size, Draft, Offer, Choice, Trial | Inputs and results of chooseCircuit |
+| Declared, Assessment, Missing, Criterion | Inputs and results of assessCircuit |
+| CircuitRow | Result of checkCircuit |
 | iec, eit | Built-in Ratings objects for the tables below |
 
 Use one drop field, `mvPerAmpM` or `xOhmKm`. Set `soilResistivity` for buried cables and
 optional `ci` for extra derating. The balanced flag selects three loaded conductors instead of two.
-Both providers reject missing table entries with `RangeError`.
+Both providers reject missing table entries with `RangeError`. `soilMethods` names the methods that need
+`soilResistivity`, so `assessCircuit` can list it as missing.
 
 ### Units
 
@@ -201,6 +249,30 @@ console.log(row.ib, row.iz, row.drop.volts.toFixed(4), row.pass);
 20 27 7.6000 true
 ```
 
+### Choose a cable and device
+
+A synthetic 3.6 kW load runs 25 m with three other circuits in the conduit. It draws 15.65 A, so the search
+starts at the 16 A device. The next smaller cable fails on capacity.
+
+```js
+import { chooseCircuit, iec } from "aich-elec";
+const s = { system: "TN-S", phases: 1, u0: 230, lineVoltage: 400, ze: 0.2, prospectiveA: 6000 };
+const rules = { ratings: iec, demand: { line: 1 }, maxDropPercent: 5, cmin: 0.95 };
+const cable = { material: "Cu", insulation: "PVC", method: "B1", lengthM: 25, grouping: 4,
+  ambientC: 30, operatingC: 70 };
+const draft = { id: "line", loads: [{ phase: "L1", watts: 3600, pf: 1 }], cable };
+const devices = [10, 16, 20].map(inA => ({ curve: "B", inA, breakingA: 6000, letThroughA2s: 13225 }));
+const sizes = [1.5, 2.5, 4, 6].map(mm2 => ({ mm2, cpcMm2: mm2, drop: { xOhmKm: 0.08 } }));
+const choice = chooseCircuit(s, draft, { devices, sizes }, rules);
+console.log(choice.status, choice.circuit.device.inA, choice.circuit.cable.mm2);
+console.log(choice.smaller.mm2, choice.smaller.failed.join());
+```
+
+```text
+chosen 16 4
+2.5 capacity
+```
+
 ### Board demand
 
 At 230 V the load draws 10 A. A synthetic demand factor of 0.8 gives 8 A and 1840 VA
@@ -231,12 +303,17 @@ console.log(result.rows[0].ib, result.phaseA.L1, result.totalVA, result.pass);
 [the iC60N example after G53][heat].
 [Rating tests](https://github.com/aich-live/aich-elec/blob/main/test/ratings.test.js) cover table selection, corrections and refusals.
 [Lighting tests](https://github.com/aich-live/aich-elec/blob/main/test/readme.test.js) check rounding.
-[Three executable examples](https://github.com/aich-live/aich-elec/blob/main/test/examples.mjs) compare stdout exactly.
+[Choice tests](https://github.com/aich-live/aich-elec/blob/main/test/choose.test.js) compare each result with an exhaustive
+search and select 4 mm² at the energy of [the iC60N example after G53][heat]. [Circuit C7 of G69][sizing] needs 95 mm² by method F.
+Neither is in the rating table, so the test expects a refusal.
+[Assessment tests](https://github.com/aich-live/aich-elec/blob/main/test/assess.test.js) remove every field in turn.
+[Four executable examples](https://github.com/aich-live/aich-elec/blob/main/test/examples.mjs) compare stdout exactly.
 <!-- #endregion validation -->
 
 ## Limits
 <!-- #region limits -->
-Declare all equipment and phases. The library does not route cables or choose conductor sizes.
+Declare all equipment and phases. The library does not route cables, estimate loads or group points into circuits.
+`chooseCircuit` picks only from the offer. Its result depends on every declared input.
 Use project-specific limits, demand factors and device data. A pass covers only these checks.
 
 Each circuit uses L1, L2, L3 or balanced ABC throughout. Single-phase supplies use L1.
@@ -297,6 +374,7 @@ The @stdlib square root dependency uses Apache-2.0.
 [tt]: https://www.electrical-installation.org/enwiki/TT_system_-_Principle
 [drop]: https://www.electrical-installation.org/enwiki/Calculation_of_voltage_drop_in_steady_load_conditions
 [heat]: https://www.electrical-installation.org/enwiki/Verification_of_the_withstand_capabilities_of_cables_under_short-circuit_conditions
+[sizing]: https://www.electrical-installation.org/enwiki/Worked_example_of_cable_calculation
 [rho]: https://www.electrical-installation.org/enwiki/3-phase_short-circuit_current_(Isc)_at_any_point_within_a_LV_installation
 [alpha]: https://policy.asiapacificenergy.org/sites/default/files/edl_technical_standard.pdf#page=64
 [duct]: https://electrical.theiet.org/media/2716/wiring-matters-issue-87-september-2021.pdf#page=19

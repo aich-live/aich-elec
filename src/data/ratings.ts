@@ -1,7 +1,7 @@
 // IEC 60364-5-52:2009 C.52.1, B.52.14 and B.52.17.
 // Schneider Electrical Installation Guide G21, G12 and G16 (links in README).
-import { buried } from "./buried.js";
-import type { Cable, Ratings } from "../types.js";
+import { buried, buriedMethods } from "./buried.js";
+import type { RatedCable, Ratings } from "../types.js";
 
 // G21 column numbers (including size in column 1), ordered PVC2, PVC3, XLPE2, XLPE3.
 // G21 heads A1 PVC as "2 PVC | 3 PVC", but its values are three then two loaded conductors (as every other
@@ -46,7 +46,7 @@ const bunched: Record<number, number> = {
   12: 0.45, 16: 0.41, 20: 0.38,
 };
 
-function refusal(reason: string, c: Cable, balanced: boolean, detail = "") {
+function refusal(reason: string, c: RatedCable, balanced: boolean, detail = "") {
   const fields = [
     `method=${c.method}`, `material=${c.material}`, `mm2=${c.mm2}`, `insulation=${c.insulation}`,
     `ambientC=${c.ambientC}`, `grouping=${c.grouping}`, `loaded=${balanced ? 3 : 2}`,
@@ -58,10 +58,11 @@ export const iec: Ratings = {
   source: "IEC 60364-5-52:2009 C.52.1, B.52.4, B.52.14–17; "
     + "B.52.18 and B.52.19 tabulate buried grouping factors at 0.7 m depth and 2.5 K·m/W; "
     + "BS 7671 4D4A; ABB vol. 2 Table 12",
+  soilMethods: buriedMethods,
   factors(c, balanced) {
     const xlpe = Number(c.insulation === "XLPE");
     const rows = c.material === "Cu" ? cu : al;
-    if (["D", "D1", "D2"].includes(c.method)) {
+    if (buriedMethods.includes(c.method)) {
       const result = buried(c, balanced);
       if (result) return result;
       throw refusal("Unsupported IEC rating", c, balanced, `, soilResistivity=${c.soilResistivity}`);

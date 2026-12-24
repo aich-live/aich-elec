@@ -1,0 +1,134 @@
+// Range checks of declared values, shared by every entry point.
+// "complete" refuses an absent field. "declared" checks only the fields that are present.
+import { magnetic } from "./data/protection.js";
+import type { Circuit, Declared, Load, Rules, Supply } from "./types.js";
+
+export type Mode = "complete" | "declared";
+type Part<T> = Declared<T> | undefined;
+
+export function positive(value: number, name: string, max = Infinity): number {
+  if (!Number.isFinite(value) || value <= 0 || value > max) throw new RangeError(name);
+  return value;
+}
+
+export function nonnegative(value: number, name: string): number {
+  if (!Number.isFinite(value) || value < 0) throw new RangeError(name);
+  return value;
+}
+
+/** Skip an absent value unless the input must be complete. */
+function guard(mode: Mode) {
+  const skip = (value: unknown): boolean => value === undefined && mode === "declared";
+  return {
+    skip,
+    positive(value: number | undefined, name: string, max?: number): void {
+      if (!skip(value)) positive(value!, name, max);
+    },
+    one(value: unknown, allowed: readonly unknown[], name: string): void {
+      if (!skip(value) && !allowed.includes(value)) throw new RangeError(name);
+    },
+    object(value: unknown, name: string): void {
+      if (!skip(value) && (!value || typeof value !== "object")) throw new RangeError(name);
+    },
+  };
+}
+type Guard = ReturnType<typeof guard>;
+
+function phases(s: Part<Supply>, loads: Part<Circuit["loads"]>, check: Guard): void {
+  const name = "Invalid or mixed circuit phases";
+  check.one(s?.phases, [1, 3], name);
+  const declared = (loads ?? []).map(load => load?.phase);
+  for (const phase of declared) check.one(phase, ["L1", "L2", "L3", "ABC"], name);
+  const known = new Set(declared.filter(phase => phase !== undefined));
+  if (known.size > 1 || (s?.phases === 1 && [...known].some(phase => phase !== "L1"))) {
+    throw new RangeError(name);
+  }
+}
+
+function supply(s: Part<Supply>, check: Guard): void {
+  check.one(s?.system, ["TN-S", "TN-C-S", "TT"], "system");
+  check.positive(s?.u0, "u0");
+  check.positive(s?.lineVoltage, "lineVoltage");
+  if (s?.system !== "TT") check.positive(s?.ze, "ze");
+  check.positive(s?.prospectiveA, "prospectiveA");
+}
+
+function protection(c: Declared<Circuit>, check: Guard): void {
+  if (c.rcd !== undefined) {
+    check.object(c.rcd, "rcd");
+    check.positive(c.rcd.deltaA, "deltaA");
+    const { type } = c.rcd;
+    if (!check.skip(type) && (typeof type !== "string" || !type.trim())) throw new RangeError("RCD type");
+  }
+  check.object(c.device, "device");
+  check.positive(c.device?.inA, "inA");
+  check.positive(c.device?.breakingA, "breakingA");
+  check.positive(c.device?.letThroughA2s, "letThroughA2s");
+  check.one(c.device?.curve, Object.keys(magnetic), "curve");
+}
+
+function cable(c: Part<Circuit["cable"]>, check: Guard): void {
+  check.one(c?.material, ["Cu", "Al"], "Unsupported conductor");
+  check.one(c?.insulation, ["PVC", "XLPE"], "Unsupported conductor");
+  check.positive(c?.mm2, "mm2", 300);
+  check.positive(c?.cpcMm2, "cpcMm2", 300);
+  check.positive(c?.lengthM, "lengthM");
+  const { grouping, ambientC, operatingC } = c ?? {};
+  if (!check.skip(grouping) && (!Number.isSafeInteger(grouping) || grouping! < 1)) {
+    throw new RangeError("grouping");
+  }
+  if (!check.skip(ambientC) && !Number.isFinite(ambientC)) throw new RangeError("ambientC");
+  if (operatingC! < ambientC!) throw new RangeError("ambientC");
+  check.positive(operatingC, "operatingC");
+  if (c?.ci !== undefined) positive(c.ci, "ci", 1);
+}
+
+function load(value: Declared<Load>, needsPf: boolean, check: Guard): void {
+  check.object(value, "Load units");
+  const { amps, watts, pf } = value;
+  const both = amps !== undefined && watts !== undefined;
+  const neither = amps === undefined && watts === undefined;
+  if (both || (neither && !check.skip(undefined))) throw new RangeError("Load units");
+  if (pf !== undefined) positive(pf, "pf", 1);
+  else if ((needsPf || watts !== undefined) && !check.skip(pf)) throw new RangeError("Missing pf");
+  if (watts !== undefined) positive(watts, "watts");
+  if (amps !== undefined) positive(amps, "amps");
+}
+
+function loadsAndDrop(c: Declared<Circuit>, check: Guard): void {
+  const drop: { mvPerAmpM?: number; xOhmKm?: number } = c.cable?.drop ?? {};
+  const [tabulated, reactive] = ["mvPerAmpM" in drop, "xOhmKm" in drop];
+  if ((tabulated && reactive) || (tabulated === reactive && !check.skip(undefined))) {
+    throw new RangeError("Drop method");
+  }
+  for (const item of c.loads ?? []) load(item, reactive, check);
+  if (tabulated) check.positive(drop.mvPerAmpM, "mvPerAmpM");
+  if (reactive && !check.skip(drop.xOhmKm)) nonnegative(drop.xOhmKm!, "xOhmKm");
+}
+
+function limits(id: string | undefined, rules: Part<Rules>, check: Guard): void {
+  check.positive(rules?.maxDropPercent, "maxDropPercent", 100);
+  check.positive(rules?.cmin, "cmin", 1);
+  const { demand } = rules ?? {};
+  const factor = id !== undefined && demand && Object.hasOwn(demand, id) ? demand[id] : undefined;
+  if (factor === undefined && !check.skip(factor)) throw new RangeError("Missing demand factor");
+  check.positive(factor, "demand", 1);
+  check.object(rules?.ratings, "ratings");
+}
+
+export function validate(s: Part<Supply>, c: Part<Circuit>, rules: Part<Rules>, mode: Mode): void {
+  const check = guard(mode);
+  const circuit = c ?? {};
+  const { id, loads } = circuit;
+  if (!check.skip(id) && (typeof id !== "string" || !id.trim())) throw new RangeError("Missing circuit id");
+  if (mode === "complete" && !loads?.length) throw new RangeError("Expected non-empty loads");
+  check.object(circuit.cable, "Missing cable.drop");
+  check.object(circuit.cable?.drop, "Missing cable.drop");
+  phases(s, loads, check);
+  supply(s, check);
+  limits(id, rules, check);
+  protection(circuit, check);
+  cable(circuit.cable, check);
+  loadsAndDrop(circuit, check);
+  if (s && s.system !== "TN-S" && s.system !== "TN-C-S") check.positive((s as { ra?: number }).ra, "ra");
+}
