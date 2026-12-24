@@ -70,6 +70,21 @@ export function capacityRow(c: Circuit, source: string, factors: RatingFactors, 
   };
 }
 
+/** Every input is declared, but the rating provider has no value for this combination. */
+export interface Refused { refused: string }
+
+/** The capacity row, or the provider's refusal of the combination. */
+export function rate(c: Circuit, { ratings }: Rules, phase: Phase, ib: number) {
+  let factors;
+  try {
+    factors = ratings.factors(c.cable, phase === "ABC");
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return { refused: error.message } satisfies Refused;
+  }
+  return capacityRow(c, ratings.source, factors, ib);
+}
+
 export function groupingWarnings(cable: Cable, ib: number, iz: number): string[] {
   const { method, grouping, soilResistivity } = cable;
   if (!buriedMethods.includes(method) || grouping <= 1) return [];

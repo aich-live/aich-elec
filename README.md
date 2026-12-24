@@ -19,6 +19,7 @@ Calculate load current, cable capacity, voltage drop and protection checks for r
 - See overload, TN loop or TT touch voltage, thermal withstand and breaking checks separately.
 - Choose the smallest passing pair from the devices and cable sizes you offer.
 - Assess each criterion of a partly declared circuit and list the fields it still needs.
+- Find the longest run and the highest source impedance and let-through energy a size holds for.
 
 You supply the route, loads, limits, device data and offered sizes. The library has no defaults for them.
 <!-- #endregion why -->
@@ -139,6 +140,32 @@ all pass and null otherwise. `ib` is null until the loads and their voltage are 
 - A missing field is listed before a refusal. The other criteria are assessed in both cases.
 - A present but invalid value raises `RangeError`, whichever criterion uses it.
 
+### circuitLimits
+
+    circuitLimits(s: OpenSupply, draft: OpenDraft, size: Size, device: OpenDevice, rules: OpenRules)
+
+Turns the checks round for one device and size: up to which values the pair holds. The run, `ze`, `ra`,
+`prospectiveA`, `breakingA`, `letThroughA2s` and the demand factor may be absent.
+
+| Field | Meaning |
+| --- | --- |
+| `ib` | Design current of the declared loads |
+| `capacity` | The row of `checkCircuit` at the declared method, temperature and grouping, or `{ refused }` |
+| `grouping` | Greatest tabulated number of grouped circuits with enough capacity |
+| `lengthM` | Longest run for the voltage drop and, if `ze` is declared, for the loop |
+| `ze` | On TN, greatest source impedance at the declared run, or at `lengthM` if none is declared |
+| `ra` | On TT, greatest electrode resistance for the declared residual current |
+| `letThroughA2s` | Greatest energy that the line and the protective conductor withstand |
+
+- Each limit is the greatest double whose row in `checkCircuit` passes. The next one fails. All of them hold together,
+  because `ze` is taken at the run beside it.
+- A limit is null if no value passes, or if it does not apply to the earthing system. At the longest run for its voltage
+  drop a D device can leave no `ze`. Declare a shorter run to share the loop between the cable and the source.
+- `capacity` decides first. If it fails or is refused, the other limits do not make the pair usable.
+- The limits hold for the declared loads. A larger load shortens the run. Loads at the rating of the device cover every
+  load the device is meant to carry.
+- The breaking capacity needs no search: it must be at least the prospective current.
+
 ### Input types and rating providers
 
 | Export | Fields and purpose |
@@ -149,18 +176,20 @@ all pass and null otherwise. `ib` is null until the loads and their voltage are 
 | Circuit | id, loads, cable, device (B/C/D curve, inA, breakingA, letThroughA2s), optional rcd (type, deltaA) |
 | Cable | material, insulation, method, mm2, cpcMm2, lengthM, grouping, ambientC, operatingC and drop |
 | Rules | ratings, demand keyed by ID, maxDropPercent, cmin and optional board limits |
-| Ratings | source string, factors(cable, balanced) returning RatingFactors, and optional soilMethods |
+| Ratings | source string, factors(cable, balanced) returning RatingFactors, and optional soilMethods and groupings |
 | RatingFactors | it (table current), ca, cg and optional cs (correction factors) |
 | RatedCable | Cable fields a rating may depend on: material, insulation, method, mm2, grouping, ambientC, soilResistivity |
 | Device, Size, Draft, Offer, Choice, Trial | Inputs and results of chooseCircuit |
 | Declared, Assessment, Missing, Refused, Criterion | Inputs and results of assessCircuit |
+| OpenSupply, OpenDraft, OpenDevice, OpenRules, Limits | Inputs and results of circuitLimits |
 | CircuitRow | Result of checkCircuit |
 | iec, eit | Built-in Ratings objects for the tables below |
 
 Use one drop field, `mvPerAmpM` or `xOhmKm`. Set `soilResistivity` for buried cables and
 optional `ci` for extra derating. The balanced flag selects three loaded conductors instead of two.
 Both providers reject missing table entries with `RangeError`. `soilMethods` names the methods that need
-`soilResistivity`, so `assessCircuit` can list it as missing.
+`soilResistivity`, so `assessCircuit` can list it as missing. `groupings` lists the numbers of circuits in its tables, which
+`circuitLimits` searches. Without it only the declared grouping is tried.
 
 ### Units
 
@@ -309,6 +338,8 @@ console.log(result.rows[0].ib, result.phaseA.L1, result.totalVA, result.pass);
 search and select 4 mm² at the energy of [the iC60N example after G53][heat]. [Circuit C7 of G69][sizing] needs 95 mm² by method F.
 Neither is in the rating table, so the test expects a refusal.
 [Assessment tests](https://github.com/aich-live/aich-elec/blob/main/test/assess.test.js) remove every field in turn.
+[Limit tests](https://github.com/aich-live/aich-elec/blob/main/test/limits.test.js) put each limit and the next double into
+`checkCircuit` and compare five cases computed by hand.
 [The acceptance script](https://github.com/aich-live/aich-elec/blob/main/bench/acceptance.mjs) sizes 87 synthetic circuits, and
 [the comparison script](https://github.com/aich-live/aich-elec/blob/main/bench/random.mjs) checks random circuits against an earlier build.
 [Four executable examples](https://github.com/aich-live/aich-elec/blob/main/test/examples.mjs) compare stdout exactly.

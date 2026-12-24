@@ -2,15 +2,14 @@
 // A criterion with an absent input lists its paths, and one the rating provider has no value for gives its
 // refusal. A present but invalid value raises a RangeError.
 import {
-  breakingRow, capacityRow, designCurrent, dropRow, faultRow, groupingWarnings, thermalRow,
+  breakingRow, designCurrent, dropRow, faultRow, groupingWarnings, rate, thermalRow, type Refused,
 } from "./criteria.js";
 import type { CircuitRow } from "./check.js";
-import type { Circuit, Criterion, Declared, Phase, Rules, Supply } from "./types.js";
-import { positive, validate } from "./validate.js";
+import type { Circuit, Criterion, Declared, Rules, Supply } from "./types.js";
+import { needsSoil, validate, validateRated } from "./validate.js";
 
+export type { Refused } from "./criteria.js";
 export interface Missing { missing: readonly string[] }
-/** Every input is declared, but the rating provider has no value for this combination. */
-export interface Refused { refused: string }
 export type Assessment = { [K in Criterion]: CircuitRow[K] | Missing | (K extends "capacity" ? Refused : never) } & {
   /** Design current, null until the loads and their voltage are declared. */
   ib: number | null;
@@ -44,32 +43,10 @@ function voltage({ s, c }: Inputs): string[] {
   return phase === "ABC" ? absent({ "supply.lineVoltage": s.lineVoltage }) : absent({ "supply.u0": s.u0 });
 }
 
-const needsSoil = ({ c: { cable }, rules: { ratings } }: Inputs): boolean =>
-  cable?.method !== undefined && !!ratings?.soilMethods?.includes(cable.method);
-
-/** These two fields reach only the provider, whose refusal must not hide an invalid value. */
-function validateRated(input: Inputs): void {
-  const { method, soilResistivity } = input.c.cable ?? {};
-  if (method !== undefined && typeof method !== "string") throw new RangeError("method");
-  if (soilResistivity !== undefined && needsSoil(input)) positive(soilResistivity, "soilResistivity");
-}
-
-/** The capacity row, or the provider's refusal of the combination. */
-function rate(c: Circuit, { ratings }: Rules, phase: Phase, ib: number): CircuitRow["capacity"] | Refused {
-  let factors;
-  try {
-    factors = ratings.factors(c.cable, phase === "ABC");
-  } catch (error) {
-    if (!(error instanceof RangeError)) throw error;
-    return { refused: error.message };
-  }
-  return capacityRow(c, ratings.source, factors, ib);
-}
-
 function capacity(input: Inputs): string[] {
   const { cable, device } = input.c;
   const { ratings } = input.rules;
-  const soil = needsSoil(input);
+  const soil = needsSoil(cable, ratings);
   const watts = input.c.loads?.some(load => load.watts !== undefined);
   return [...loads(input, false), ...(watts ? voltage(input) : []),
     ...absent({ "circuit.device.inA": device?.inA }), ...conductor(input),
@@ -118,7 +95,7 @@ export function assessCircuit(
 ): Assessment {
   validate(s, c, rules, "declared");
   const input = { s, c, rules };
-  validateRated(input);
+  validateRated(c.cable, rules.ratings);
   // A criterion reads only the fields its list names, so it runs once that list is empty.
   const [supply, circuit, full] = [s as Supply, c as Circuit, rules as Rules];
   const row = <T>(missing: string[], compute: () => T): T | Missing =>

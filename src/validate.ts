@@ -1,7 +1,7 @@
 // Range checks of declared values, shared by every entry point.
 // "complete" refuses an absent field. "declared" checks only the fields that are present.
 import { magnetic } from "./data/protection.js";
-import type { Circuit, Declared, Load, Rules, Supply } from "./types.js";
+import type { Circuit, Declared, Load, Ratings, Rules, Supply } from "./types.js";
 
 export type Mode = "complete" | "declared";
 type Part<T> = Declared<T> | undefined;
@@ -146,4 +146,14 @@ export function validate(s: Part<Supply>, c: Part<Circuit>, rules: Part<Rules>, 
   cable(circuit.cable, check);
   loadsAndDrop(circuit, check);
   if (s && s.system !== "TN-S" && s.system !== "TN-C-S") check.positive((s as { ra?: number }).ra, "ra");
+}
+
+export const needsSoil = (cable: Part<Circuit["cable"]>, ratings: Ratings | undefined): boolean =>
+  cable?.method !== undefined && !!ratings?.soilMethods?.includes(cable.method);
+
+/** These two fields reach only the provider, whose refusal must not hide an invalid value. */
+export function validateRated(cable: Part<Circuit["cable"]>, ratings: Ratings | undefined): void {
+  const { method, soilResistivity } = cable ?? {};
+  if (method !== undefined && typeof method !== "string") throw new RangeError("method");
+  if (soilResistivity !== undefined && needsSoil(cable, ratings)) positive(soilResistivity, "soilResistivity");
 }

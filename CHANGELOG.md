@@ -5,7 +5,9 @@
 - Add `chooseCircuit`, which picks the smallest passing device and cable size from an offer.
 - Add `assessCircuit`, which assesses each criterion of a partly declared circuit and lists its missing fields.
   A combination the rating table lacks is reported as `refused`, and the other criteria still answer.
-- Add the optional `soilMethods` field to `Ratings` and export the `CircuitRow`, `RatedCable` and `RatingFactors` types.
+- Add `circuitLimits`, which gives the longest run and the highest source impedance, electrode resistance, let-through
+  energy and grouping that a device and size hold for.
+- Add the optional `soilMethods` and `groupings` fields to `Ratings` and export the `CircuitRow`, `RatedCable` and `RatingFactors` types.
 - Raise `RangeError` instead of `TypeError` when the device, rating provider, demand factors or RCD type are absent.
 - Document circuit and board checks with executable examples and correct the A1 PVC column description.
 - Add a cable sizing and voltage drop calculator, API reference and validation guide.
