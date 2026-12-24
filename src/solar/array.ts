@@ -1,10 +1,11 @@
 // Strings of a whole array against one inverter.
 // A verdict is null while an input it needs is missing.
 import {
-  atMost, clauses, counted, designCurrent, inputCurrent, inputWarnings, nonnegative, positive, reverseCurrent,
-  seriesChecks, shortCircuit, trackerAt, validateCell, validateModule, verdict,
+  atMost, clauses, counted, designCurrent, inputCurrent, nonnegative, positive, reverseCurrent, seriesChecks,
+  shortCircuit, trackerAt, validateCell, validateModule, verdict,
 } from "./limits.js";
-import type { CellRange, Check, Inverter, PvModule, PvString } from "./types.js";
+import type { CellRange, Check, InputWarning, Inverter, MixedWarning, PvModule, PvString } from "./types.js";
+import { inputWarnings, mixedWarnings } from "./warnings.js";
 
 // Copper, per °C, EDL Table 6.14.1b (IACS), as in the AC calculation. Its link is in README.
 const copperPerC = 0.00393;
@@ -40,11 +41,14 @@ function overcurrent(s: PvString, parallel: number) {
   positive(fuseA, `string ${s.id}: fuseA`);
   // Above 1.5 and below 2.4 times Isc: IEC 60364-7-712:2017 712.433.1.101.2, quoted by EIG,
   // "PV System: how to ensure safety during normal operation".
-  const min = 1.5 * m.iscA;
+  // The fuse must also carry the design current, which passes 1.5 × Isc above a current factor of 1.2.
+  const quoted = 1.5 * m.iscA;
+  const own = designCurrent(m);
+  const min = Math.max(quoted, own);
   const max = 2.4 * m.iscA;
   return {
     reverse: atMost(clauses.reverse, fuseA, m.seriesFuseA),
-    fuse: { clause: clauses.fuse, value: fuseA, min, max, pass: fuseA > min && fuseA < max },
+    fuse: { clause: own > quoted ? clauses.bifacialFuse : clauses.fuse, value: fuseA, min, max, pass: fuseA > min && fuseA < max },
   };
 }
 
@@ -94,16 +98,16 @@ export function checkArray(
   validateCell(cell);
   const rows = [];
   const trackers = [];
-  const warnings = [];
+  const warnings: (InputWarning | MixedWarning)[] = [];
   for (const [index, members] of group(strings)) {
     const t = trackerAt(inverter, index);
     const { module: m } = members[0]!.s;
-    const fault = shortCircuit(m, t, members.length);
+    const fault = shortCircuit(m, inverter, t, members.length);
     trackers.push({
       tracker: index, strings: members.map(({ s }) => s.id), inputA: inputCurrent(m, members.length),
       shortCircuit: fault, pass: fault.pass,
     });
-    warnings.push(...inputWarnings(m, t, index, members.length));
+    warnings.push(...inputWarnings(m, t, index, members.length), ...mixedWarnings(index, members.map(({ s }) => s)));
     for (const { s, count } of members) {
       const series = seriesChecks(m, inverter, t, cell, count);
       const { reverse, fuse } = overcurrent(s, members.length);

@@ -177,19 +177,26 @@ See the [worked example, sources and refusals](https://elec.aich.live/solar).
 
 | Function | Returns |
 | --- | --- |
-| stringRange | Fewest (`min`) and most (`max`) modules in series, and the most the voltage limits allow (`maxByVoltage`) |
-| checkArray | Voltage, window, reverse current, fuse, cable capacity and drop of each string, short-circuit current of each tracker, and input current as a warning |
+| stringRange | Fewest (`min`) and most (`max`) modules in series, and the most the voltage limits allow (`maxByVoltage`). `fits` is false if no count fits |
+| checkArray | Voltage, window, reverse current, fuse, cable capacity and drop of each string, short-circuit current of each tracker, with input current and mixed parallel strings as warnings |
 | checkConnection | A `checkCircuit` row, voltage rise, board and incomer with back-feed, RCD type and phase imbalance |
-| stringLayouts | Every layout of a plane's modules without string fuses: those without a warning first, then fewest strings |
-| vmpCoefficient | γ(Pmax) − α(Isc), a substitute for a missing Vmpp coefficient |
+| stringLayouts | `layouts` without string fuses, those without a warning first, then fewest strings. If there are none, `removedBy` names the limit that removed the last one |
+| vmpCoefficient | γ(Pmax) − α(Isc), a substitute for a missing Vmpp coefficient of crystalline silicon |
 
 Each check has `value`, `limit` and `pass`. A missing input makes `pass` null, never a pass. Temperature coefficients
 are fractions per °C, so −0.24 %/°C is `-0.0024`. Cell temperature is an input. Mixed planes or shading
 classes in one string and unequal strings in parallel raise `RangeError`.
 
+Import `aich-elec/solar` in TypeScript with `moduleResolution` `bundler`, `node16` or `nodenext`: `node10` does not find it, and a CommonJS file under `node16` gets TS1479.
+
 An input current above the tracker's limit loses energy and does no damage. It is listed in `warnings` and leaves `pass` alone.
+So do parallel strings on different planes or in different shading. The short-circuit check takes 1.25 × Isc, which
+SMA Australia quotes from AS/NZS 5033:2021. Set `shortCircuitFactor` on the inverter where its maker accepts less.
 Reverse current is compared with the printed module rating, without the 1.35 allowance in Schneider's guide.
 The `incomer` check, all sources against the incoming device, is derived here and not taken from a document.
+So is the method of `imbalance`, the largest difference between phases with load, inverter and other sources each on or off.
+`withInverterA` and `withoutInverterA` show whether the inverter causes it. Beside a three-phase inverter, other one-phase
+sources need `otherSourcesPhase`, or the result is null. Without an `rcd` the RCD check fails on TT, and on TN if the breaker is too slow.
 
 Most sheets give no Vmpp coefficient, and the window check then stays null. Since Pmp = Vmp × Imp, β(Vmp) = γ(Pmax) − α(Imp).
 `vmpCoefficient` uses the printed α(Isc) instead, which is strict while Imp rises no faster than Isc. That held for all 381

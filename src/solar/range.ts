@@ -1,4 +1,5 @@
 // Fewest and most modules in series on one tracker.
+// `fits` is false when no count is within every limit, so min and max then contradict each other.
 // Counting uses the same products and comparisons as checkArray.
 import { moduleVolts, trackerAt, validateCell, validateModule } from "./limits.js";
 import type { CellRange, Inverter, PvModule } from "./types.js";
@@ -24,10 +25,13 @@ export function stringRange(module: PvModule, inverter: Inverter, tracker: numbe
   const { vocColdV, vmpHotV, vmpColdV } = volts;
   const maxByVoltage = Math.min(most(inverter.dcMaxV, vocColdV), most(module.maxSystemV, vocColdV));
   const maxByWindow = vmpColdV === null ? null : most(t.maxV, vmpColdV);
+  const min = vmpHotV === null ? null : fewest(t.minV, vmpHotV);
+  const max = maxByWindow === null ? null : Math.min(maxByVoltage, maxByWindow);
   return {
     ...volts,
-    min: vmpHotV === null ? null : fewest(t.minV, vmpHotV),
-    max: maxByWindow === null ? null : Math.min(maxByVoltage, maxByWindow),
+    min,
+    max,
+    fits: maxByVoltage < 1 ? false : min === null || max === null ? null : min <= max,
     maxByVoltage,
     maxByWindow,
   };

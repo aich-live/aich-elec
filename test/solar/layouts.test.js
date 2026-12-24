@@ -12,7 +12,7 @@ const cell = { minC: -25, maxC: 75 };
 const single = { minV: 90, maxV: 500, maxInputA: 15, maxShortCircuitA: 20 };
 const double = { ...single, maxInputA: 18, maxShortCircuitA: 25 };
 const inverter = (...trackers) => ({ phases: 1, acMaxA: 16, dcMaxV: 562.5, trackers });
-const text = layouts => layouts.map(l => l.trackers.map(t => `${t.tracker}:${t.series}x${t.strings}`).join(" "));
+const text = ({ layouts }) => layouts.map(l => l.trackers.map(t => `${t.tracker}:${t.series}x${t.strings}`).join(" "));
 
 test("layouts of small planes, by hand", () => {
   const list = (inv, modules, trackers) => text(stringLayouts(module, inv, cell, { modules, trackers }));
@@ -38,8 +38,9 @@ test("different trackers keep their own layouts", () => {
 test("layouts above the input current are listed last and say so", () => {
   // 20 modules as 2 × 10 on tracker 0: 18 A above its 15 A input. 25 A in short circuit is within 25 A.
   const inv = inverter({ ...double, maxInputA: 15 }, single);
-  const layouts = stringLayouts(module, inv, cell, { modules: 20 });
-  assert.deepEqual(text(layouts), ["0:10x1 1:10x1", "0:10x2", "0:8x2 1:4x1", "0:7x2 1:6x1", "0:6x2 1:8x1", "0:5x2 1:10x1"]);
+  const result = stringLayouts(module, inv, cell, { modules: 20 });
+  const { layouts } = result;
+  assert.deepEqual(text(result), ["0:10x1 1:10x1", "0:10x2", "0:8x2 1:4x1", "0:7x2 1:6x1", "0:6x2 1:8x1", "0:5x2 1:10x1"]);
   assert.deepEqual(layouts.map(l => l.warnings.map(w => [w.tracker, w.value, w.limit])),
     [[], ...Array.from({ length: 5 }, () => [[0, 18, 15]])]);
   assert.ok(layouts.every(l => l.pass === true));
@@ -60,8 +61,8 @@ test("every layout passes checkArray and every other split fails it", () => {
     return checkArray(inv, strings, cell);
   };
   for (let modules = 3; modules <= 32; modules += 1) {
-    const layouts = stringLayouts(module, inv, cell, { modules, trackers: [0, 1] });
-    const listed = new Map(text(layouts).map((name, i) => [name, layouts[i].warnings]));
+    const result = stringLayouts(module, inv, cell, { modules, trackers: [0, 1] });
+    const listed = new Map(text(result).map((name, i) => [name, result.layouts[i].warnings]));
     for (let a = 1; a <= 12; a += 1) {
       for (let n = 1; n <= 3; n += 1) {
         const b = modules - a * n;
@@ -77,11 +78,32 @@ test("every layout passes checkArray and every other split fails it", () => {
 
 test("a layout without a Vmpp coefficient is listed as unassessed", () => {
   const bare = { ...module, betaVmpPerC: undefined };
-  const layouts = stringLayouts(bare, inverter(single, single), cell, { modules: 13 });
+  const { layouts } = stringLayouts(bare, inverter(single, single), cell, { modules: 13 });
   assert.ok(layouts.length && layouts.every(l => l.pass === null));
-  assert.ok(stringLayouts(module, inverter(single, single), cell, { modules: 13 }).every(l => l.pass === true));
+  assert.ok(stringLayouts(module, inverter(single, single), cell, { modules: 13 }).layouts.every(l => l.pass === true));
   // 2 × 40 V is below 90 V at 25 °C already, so no string of two is listed.
   assert.ok(layouts.every(l => l.trackers.every(t => t.series >= 3)));
+});
+
+test("an empty list names the limit that removed the last layout", () => {
+  const by = (inv, modules, m = {}) => stringLayouts({ ...module, ...m }, inv, cell, { modules }).removedBy;
+  assert.equal(by(inverter(single, single), 13), null);
+  // One module: 56.25 V is within the limits, and 30 V when hot is below 90 V.
+  assert.equal(by(inverter(single, single), 1), "windowLow");
+  // One tracker, 20 modules: 10 × 56.25 = 562.5 V, so 2 × 10, and 25 A is above 20 A.
+  assert.equal(by(inverter(single), 20), "shortCircuit");
+  // Three strings of 10 on one tracker: 2 × 12.5 = 25 A into a module that withstands 20 A.
+  assert.equal(by(inverter({ ...single, maxShortCircuitA: 60 }), 30), "reverse");
+  assert.equal(by(inverter(single), 1, { maxSystemV: 50 }), "system");
+  assert.equal(by({ ...inverter(single), dcMaxV: 50 }, 1), "voltage");
+  // 50 V cold is above 45 V.
+  assert.equal(by(inverter({ ...single, minV: 20, maxV: 45 }), 1), "windowHigh");
+  // Without a Vmpp coefficient the window is not assessed, so it removes nothing at 25 °C: 40 V is within 35 to 45 V.
+  assert.equal(by(inverter({ ...single, minV: 35, maxV: 45 }), 1, { betaVmpPerC: undefined }), null);
+  // A 210 mm module on GoodWe's SDT-G2 is refused by the factor 1.25 alone.
+  const large = { iscA: 18.26, impA: 17.21, seriesFuseA: 30 };
+  const sdt = { ...inverter({ ...single, maxInputA: 18, maxShortCircuitA: 22.5 }), shortCircuitFactor: 1 };
+  assert.deepEqual([by({ ...sdt, shortCircuitFactor: undefined }, 10, large), by(sdt, 10, large)], ["shortCircuit", null]);
 });
 
 test("refused planes", () => {

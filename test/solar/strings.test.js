@@ -25,7 +25,7 @@ test("range: DC limit, system voltage and both ends of the window", () => {
     stringRange({ ...module, ...m }, { ...inverter, ...inv, trackers: [{ ...tracker, ...t }] }, 0, cell);
   // 10 × 56.25 = 562.5 V. 10 × 50 = 500 V. 3 × 30 = 90 V.
   assert.deepEqual(range(), {
-    vocColdV: 56.25, vmpHotV: 30, vmpColdV: 50, min: 3, max: 10, maxByVoltage: 10, maxByWindow: 10,
+    vocColdV: 56.25, vmpHotV: 30, vmpColdV: 50, min: 3, max: 10, fits: true, maxByVoltage: 10, maxByWindow: 10,
   });
   assert.equal(range({}, { dcMaxV: 562.4 }).max, 9);
   assert.equal(range({ maxSystemV: 562.5 }).max, 10);
@@ -41,7 +41,7 @@ test("range: no Vmpp coefficient leaves the window unassessed and keeps the volt
   const { betaVmpPerC, ...bare } = module;
   assert.equal(betaVmpPerC, -0.005);
   assert.deepEqual(stringRange(bare, inverter, 0, cell), {
-    vocColdV: 56.25, vmpHotV: null, vmpColdV: null, min: null, max: null, maxByVoltage: 10, maxByWindow: null,
+    vocColdV: 56.25, vmpHotV: null, vmpColdV: null, min: null, max: null, fits: null, maxByVoltage: 10, maxByWindow: null,
   });
 });
 
@@ -89,6 +89,60 @@ test("array: input current above the tracker's limit is a warning and does not f
   assert.deepEqual(above.warnings.map(({ tracker, value, limit }) => [tracker, value, limit]), [[0, 27, 26.9]]);
   assert.equal(above.trackers[0].pass, true);
   assert.equal(above.pass, at(27).pass);
+});
+
+test("array: the input current includes the current factor", () => {
+  // 3 × 9 × 1.1 = 29.7 A.
+  const at = maxInputA => array(parallel(3, { module: { ...module, currentFactor: 1.1 } }), withTracker({ maxInputA }));
+  assert.ok(Math.abs(at(29).trackers[0].inputA - 29.7) < 1e-9);
+  assert.deepEqual([at(29).warnings.length, at(29.8).warnings.length], [1, 0]);
+});
+
+test("array: parallel strings on different planes or in different shading are a warning", () => {
+  const pair = second => array([string, { ...string, id: "b", parts: [{ ...parts[0], ...second }] }]);
+  assert.deepEqual(pair({}).warnings, []);
+  const planes = pair({ plane: "west" });
+  assert.deepEqual(planes.warnings.map(({ kind, tracker, planes: p }) => [kind, tracker, p.length]), [["mixed strings", 0, 2]]);
+  assert.equal(planes.pass, pair({}).pass);
+  assert.deepEqual(pair({ shading: "tree" }).warnings[0].shadings.length, 2);
+  // On trackers of their own there is nothing to mix.
+  const own = array([string, { ...string, id: "b", tracker: 1, parts: [{ ...parts[0], plane: "west" }] }]);
+  assert.deepEqual(own.warnings, []);
+});
+
+test("array: the short-circuit factor is an input of the inverter", () => {
+  // GoodWe SA-B-20230508-001 2.2.2 connects one string of 18.26 A to the 22.5 A input of its SDT-G2.
+  // 1.25 × 18.26 = 22.825 A is above it, 18.26 A is not.
+  const large = { ...module, iscA: 18.26, impA: 17.21 };
+  const one = factor => array([{ ...string, module: large }], {
+    ...withTracker({ maxInputA: 18, maxShortCircuitA: 22.5 }), ...(factor && { shortCircuitFactor: factor }),
+  }).trackers[0].shortCircuit;
+  assert.deepEqual([one().pass, one(1.25).pass, one(1).pass, one(1).value], [false, false, true, 18.26]);
+  assert.match(one().clause, /AS\/NZS 5033/);
+  assert.match(one(1).clause, /declared by the caller/);
+  assert.throws(() => one(0.9), /shortCircuitFactor/);
+  assert.throws(() => one(Infinity), /shortCircuitFactor/);
+});
+
+test("array: a fuse carries the design current of a bifacial module", () => {
+  // Isc 10 A, factor 1.25: 1.25 × 1.25 × 10 = 15.625 A is above 1.5 × 10 A. At factor 1.2 both are 15 A.
+  const fuse = (currentFactor, fuseA) =>
+    array(parallel(3, { module: { ...module, currentFactor }, fuseA })).strings[0].fuse;
+  assert.deepEqual([fuse(1.25, 15.6).pass, fuse(1.25, 15.7).pass, fuse(1.25, 16).min], [false, true, 15.625]);
+  assert.match(fuse(1.25, 16).clause, /CSI Solar/);
+  assert.equal(fuse(1.1, 16).min, 15);
+  assert.match(fuse(1.1, 16).clause, /60364-7-712/);
+});
+
+test("range: no count fits when the least is above the most", () => {
+  const range = (changes, m = {}) => stringRange({ ...module, ...m }, withTracker(changes), 0, cell);
+  assert.equal(range({}).fits, true);
+  // Hot 30 V, cold 50 V: 11 modules reach 310 V, 6 stay below 340 V.
+  const none = range({ minV: 310, maxV: 340 });
+  assert.deepEqual([none.min, none.max, none.fits], [11, 6, false]);
+  assert.equal(range({}, { betaVmpPerC: undefined }).fits, null);
+  // One module above the system voltage does not fit, with or without the coefficient.
+  assert.equal(range({}, { betaVmpPerC: undefined, maxSystemV: 50 }).fits, false);
 });
 
 test("array: reverse current decides whether parallel strings need fuses", () => {

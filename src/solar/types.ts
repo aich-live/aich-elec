@@ -15,6 +15,7 @@ export interface PvModule {
   // Maximum series fuse rating or maximum reverse current, whichever the sheet prints.
   seriesFuseA: number;
   // Ratio of the largest Isc to the printed one: 1 for one active face, more for a bifacial module.
+  // It scales Impp too.
   currentFactor: number;
 }
 
@@ -34,6 +35,9 @@ export interface Inverter {
   separated?: boolean;
   // The maker's instructions state that a type B RCD is not required.
   typeBNotRequired?: boolean;
+  // Margin on Isc against maxShortCircuitA, at least 1. Left out, 1.25 applies (AS/NZS 5033:2021 3.3.3, quoted by SMA
+  // Australia). Some makers accept a string whose Isc is just below the limit, which is a factor of 1.
+  shortCircuitFactor?: number;
 }
 
 export interface CellRange {
@@ -75,12 +79,29 @@ export interface Check {
   pass: boolean | null;
 }
 
-// The inverter limits its input current, so a larger one loses energy and does no damage. It never enters a verdict.
+// The inverter limits its input current, so a larger one loses energy and does no damage.
 export interface InputWarning {
+  kind: "input current";
   tracker: number;
   clause: string;
   value: number;
   limit: number;
+}
+
+// Parallel strings on different planes or in different shading share one operating voltage and lose energy.
+export interface MixedWarning {
+  kind: "mixed strings";
+  tracker: number;
+  clause: string;
+  planes: readonly string[];
+  shadings: readonly string[];
+}
+
+// The value is the larger of the two currents. If withInverterA is within the limit and withoutInverterA is not,
+// the inverter is not the cause. Both are null without phaseA, and where no source is on a single phase.
+export interface Imbalance extends Check {
+  withInverterA: number | null;
+  withoutInverterA: number | null;
 }
 
 export type SourceCircuit = Omit<Circuit, "loads"> & {
@@ -94,8 +115,10 @@ export interface SourceBoard {
   ratedA: number;
   // Rated current of the overcurrent device that protects the board (In).
   incomerA: number;
-  // Rated output of the other sources on the same phase. Zero when there are none.
+  // Rated output of the other sources on the inverter's phase. Zero when there are none.
   otherSourcesA: number;
+  // Phase of those sources beside a three-phase inverter, "ABC" if they are balanced.
+  otherSourcesPhase?: Phase;
   // Demand on each phase without the source, such as phaseA from checkBoard.
   phaseA?: Readonly<Record<"L1" | "L2" | "L3", number>>;
   maxImbalanceA?: number;

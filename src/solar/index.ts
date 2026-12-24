@@ -5,5 +5,6 @@ export { checkArray } from "./array.js";
 export { vmpCoefficient } from "./coefficient.js";
 export { checkConnection } from "./connection.js";
 export { stringLayouts } from "./layouts.js";
-export type { Layout, TrackerStrings } from "./layouts.js";
+export type { Layout, Layouts, TrackerStrings } from "./layouts.js";
+export type { LimitName } from "./limits.js";
 export { stringRange } from "./range.js";

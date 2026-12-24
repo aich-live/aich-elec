@@ -21,14 +21,16 @@ function one(i) {
   };
   const tracker = { minV: 90 + i, maxV: 560, maxInputA: 20, maxShortCircuitA: 40 };
   const phases = i % 2 ? 3 : 1;
-  const inverter = { phases, acMaxA: 11 + i * 0.31, dcMaxV: 600, trackers: [tracker, tracker], separated: false };
+  const inverter = { phases, acMaxA: 11 + i * 0.31, dcMaxV: 600, trackers: [tracker, tracker], separated: false,
+    ...(i % 3 ? {} : { shortCircuitFactor: 1.4 }) };
   const cell = { minC: -21.7 + i * 0.7, maxC: 61.3 + i * 0.3 };
   const wire = { ohmKm20: 5.09, lengthM: 7.7 + i, conductorC: 90, ratedA: 55 };
   const strings = [0, 0, 1].map((at, n) => ({
-    id: `s${n}`, module, tracker: at, cable: wire, parts: [{ count: 5 + (i % 6), plane: "a", shading: "open" }],
+    id: `s${n}`, module, tracker: at, cable: wire, parts: [{ count: 5 + (i % 6), plane: n && i % 7 === 0 ? "b" : "a", shading: "open" }],
   }));
   const source = { id: "pv", cable, device, inverter, phase: phases === 3 ? "ABC" : "L2", maxRisePercent: 1 };
-  const board = { ratedA: 100, incomerA: 63, otherSourcesA: i / 3, phaseA: { L1: i / 7, L2: 9.1, L3: 4.4 } };
+  const board = { ratedA: 100, incomerA: 63, otherSourcesA: i / 3, phaseA: { L1: i / 7, L2: 9.1, L3: 4.4 },
+    ...(i % 4 === 1 ? { otherSourcesPhase: "L3" } : {}) };
   // The circuit row belongs to the root entry and has its own tests.
   const { circuit, ...connection } = checkConnection(supply, source, board, rules);
   return [

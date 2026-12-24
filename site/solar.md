@@ -17,6 +17,10 @@ values and picks a layout.
 
 Coefficients are fractions per °C. A sheet's −0.24 %/°C is `-0.0024`.
 
+Take module voltages and currents from the column for standard test conditions (STC, 1000 W/m² and 25 °C). Many sheets print a
+second column for nominal operating conditions (NOCT or NMOT, 800 W/m²). Its lower voltages allow strings that are too long,
+because the coefficients start at 25 °C.
+
 ## Cell temperature
 
 Before sunrise the cell is close to air temperature, so use the lowest air temperature for the cold end.
@@ -48,7 +52,8 @@ const inverter = { phases: 1, acMaxA: 22.8, dcMaxV: 600, trackers: [tracker, tra
 // How many modules fit in series, and which layouts take all 18?
 const range = stringRange(module, inverter, 0, cell);
 console.log(cell.maxC, range.vocColdV.toFixed(2), range.vmpHotV.toFixed(2), range.min, range.max);
-for (const { trackers } of stringLayouts(module, inverter, cell, { modules: 18 })) {
+const { layouts } = stringLayouts(module, inverter, cell, { modules: 18 });
+for (const { trackers } of layouts) {
   console.log(trackers.map(t => `${t.series}x${t.strings}`).join(" + "));
 }
 
@@ -99,7 +104,7 @@ for (const ratedA of [80, 100]) {
 A check with a missing input has `pass: null`, and so does the whole. A failure elsewhere still gives `false`.
 Most module data sheets print coefficients for Voc, Isc and Pmax, and none for Vmpp. Without `betaVmpPerC`:
 
-- `stringRange` returns `min: null` and `max: null`. `maxByVoltage` still holds the limit that protects the inverter.
+- `stringRange` returns `min: null`, `max: null` and `fits: null`. `maxByVoltage` still holds the limit that protects the inverter.
 - `checkArray` fails a string whose Vmpp is outside the window at 25 °C already. Otherwise the window stays null.
 - `stringLayouts` lists layouts with `pass: null`.
 
@@ -140,14 +145,28 @@ Vmpp coefficient was found.
   module is 4.1% and 4.5% on the wrong side. The model is fitted to the coefficients of each sheet, so this is not independent
   evidence. With the Voc coefficient the median Vmpp is 5.7% too high at 71.25 °C.
 
-**Limits.** Use it for crystalline silicon only. In the CEC list it is safe at 71.25 °C for 60% of the thin-film and other
-modules. It is an estimate: a small number of modules fall outside it, so keep a margin when a string ends close to a window
+**Limits.** Use it for crystalline silicon only. For the 589 thin-film and other modules of the CEC list it is safe for 60% at
+71.25 °C and for 47% at −18.75 °C. It is an estimate: a small number of modules fall outside it, so keep a margin when a string ends close to a window
 limit. The function refuses an Isc coefficient below 0 or above 0.002 per °C.
 
 **GoodWe's example.** [GoodWe][goodwe] uses the Voc coefficient, −0.265 %/°C, for both voltages. It gets 14 to 18 modules for
 a 550 W module between −18.75 and 71.25 °C. The library returns the same with the same inputs. GoodWe prints no coefficient
 for Pmax or Isc. [JA's sheet][ja] for a module with the same voltages and currents (reseller's copy) prints −0.350 and
 +0.045 %/°C. The substitute then gives 15 to 17: 14 modules reach 480 V when hot, below the 510 V of the window.
+
+## A module without a Voc coefficient
+
+`betaVocPerC` is required. For crystalline silicon the [DTI guide][dti], section 2.1.2, uses Voc × 1.15 instead. It was
+written for the United Kingdom, so it is too low for a colder site. The library does not apply it.
+
+## No result
+
+`stringRange` returns `fits: false` when no number of modules is within every limit. `min` is then above `max`, or not even
+one module is below the voltage limits.
+
+`stringLayouts` returns `{ layouts, removedBy }`. If `layouts` is empty, `removedBy` names the limit that removed the last one.
+The limits are applied in the order `voltage`, `system`, `windowHigh`, `windowLow`, `reverse` and `shortCircuit`, so an earlier
+limit may have removed other layouts. `shortCircuit` can point to the factor below, and `reverse` to string fuses.
 
 ## Refused input
 
@@ -163,24 +182,53 @@ for Pmax or Isc. [JA's sheet][ja] for a module with the same voltages and curren
 | --- | --- | --- |
 | `voltage`, `system` | N × Voc cold ≤ inverter input limit and module system voltage | [SMA planning guidelines 3.2.2][smapl] |
 | `windowLow`, `windowHigh` | N × Vmpp hot ≥ window minimum, N × Vmpp cold ≤ window maximum | SMA 3.2.2.2, [GoodWe 2.1][goodwe] |
-| `warnings` | P × Impp above the largest input current. The inverter limits it and energy is lost, so it is no failure | [GoodWe 2.1][goodwe210] |
-| `shortCircuit` | P × 1.25 × current factor × Isc ≤ short-circuit limit | AS/NZS 5033:2021 3.3.3, [quoted by SMA Australia][as5033] |
-| `reverse` | (P − 1) × 1.25 × Isc, or the fuse, ≤ series fuse rating | [DTI 2006 2.1.10][dti] |
-| `fuse` | 1.5 × Isc < In < 2.4 × Isc | IEC 60364-7-712:2017, [quoted by Schneider][safety] |
-| `capacity` | Rating ≥ 1.25 × Isc, the reverse current without a fuse, or the fuse | DTI 2006 2.1.2, 2.1.5 and 2.1.10 |
+| `warnings`, input current | P × current factor × Impp above the largest input current. The inverter limits it and energy is lost | [GoodWe 2.1][goodwe210] |
+| `warnings`, mixed strings | Parallel strings on different planes or in different shading | [SMA: "aligned and tilted identically"][smadc] |
+| `shortCircuit` | P × F × current factor × Isc ≤ short-circuit limit, with F = 1.25 unless `shortCircuitFactor` is given | AS/NZS 5033:2021 3.3.3, [quoted by SMA Australia][as5033] |
+| `reverse` | (P − 1) × 1.25 × current factor × Isc, or the fuse, ≤ series fuse rating | [DTI 2006 2.1.10][dti] |
+| `fuse` | 1.5 × Isc < In < 2.4 × Isc, and In > 1.25 × current factor × Isc | IEC 60364-7-712:2017, [quoted by Schneider][safety], and [Canadian Solar v1.8][csi] |
+| `capacity` | Rating ≥ 1.25 × current factor × Isc, the reverse current without a fuse, or the fuse | DTI 2006 2.1.2, 2.1.5 and 2.1.10 |
 | `drop` | Both conductors at operating temperature, at Impp, against N × Vmpp at 25 °C | DTI 2006 2.1.4.1 recommends below 3% |
 | `rise` | Drop of the inverter circuit with the current reversed, unity power factor | DTI 2006 2.3.1 recommends at most 1% |
 | `board` | Incoming device + all sources ≤ board rating | BS 7671 551.7.2, [quoted by the IET][iet] |
 | `incomer` | All sources ≤ incoming device, for the hours without load | Derived here, not taken from a document: the same device carries the export |
-| `rcd` | Type B, unless separated or declared unnecessary by the maker | IEC 60364-7-712, [quoted by Schneider][quality] |
-| `imbalance` | Largest phase difference with load alone, source alone and both | Schneider, same page |
+| `rcd` | Type B, unless separated or declared unnecessary by the maker. See below | IEC 60364-7-712, [quoted by Schneider][quality] |
+| `imbalance` | Largest difference between phases, with load, inverter and other sources each on or off | Derived here. See below |
 
-**Input current.** `checkArray` and each layout have `warnings`, with the tracker, the current and its limit. A warning does not
-change `pass`. Layouts with one are listed after those without.
+**Warnings.** `checkArray` has `warnings` for both kinds, and each layout for its input currents. A warning names the tracker and
+does not change `pass`. Layouts with one are listed after those without.
+
+**Short-circuit factor.** SMA Australia quotes 1.25 × Isc from AS/NZS 5033:2021. Some makers accept less. [GoodWe][goodwe210]
+connects one string of a 210 mm module with 18.26 A to the 22.5 A input of its SDT-G2, and 1.25 × 18.26 is 22.8 A. If the
+maker states such a case, set `shortCircuitFactor: 1` on the inverter. It changes this check only.
+
+**String fuse.** Canadian Solar's manual for bifacial modules asks for a fuse above 1.25 × Isc × the larger of 1.175 and the
+simulated gain. The library uses your `currentFactor`, so give at least 1.175 for such a module. The floor passes 1.5 × Isc
+above a factor of 1.2.
 
 **Reverse current.** Schneider allows 1.35 times the module's reverse current rating before it asks for string fuses. The
 check does not use that allowance and compares with the printed rating itself. Data sheets mostly print a fuse rating, and
-[LONGi][longi] and [Qcells][qcells] require protection for more than two strings. The limit for `imbalance` belongs to the network operator and is an input.
+[LONGi][longi] and [Qcells][qcells] require protection for more than two strings.
+
+**RCD.** Names are read without regard to case. Type B+ counts as type B: [Doepke][bplus] describes it as detecting smooth DC as
+well. Type A and F pass where type B is not needed. [SMA][smarcd] names type A for that case. No source read names type AC for it,
+so AC and unknown names have `pass: null` there. Without an RCD the check passes only if the breaker disconnects in time on a TN
+supply. A TT supply needs one, as [SMA][smarcd] and `checkCircuit` state. Additional protection, fire protection and rules of the
+operator can also require one. Those are not checked.
+
+**Phase balance.** [Schneider][quality] recommends spreading one-phase inverters evenly over the phases and gives no method.
+[SMA's leaflet on VDE-AR-N 4105][sma4105] (German, 2012) adds up the uncoupled one-phase inverters of a phase and allows
+4.6 kVA, 20 A, in total. So `otherSourcesA` counts on the inverter's phase. Beside a three-phase inverter, name the phase in
+`otherSourcesPhase`. Without it the verdict is null. Taking the largest difference over load, inverter and other sources, each on or
+off, is derived here. `withInverterA` and `withoutInverterA` split the result. If only the second is above the limit, the load
+breaks it and the inverter is not the cause. The limit belongs to the network operator and is an input.
+
+**Connection upstream of the board.** The `board` check assumes that the inverter feeds the busbar. The [IET][iet] also shows an
+extra device directly upstream of the board with the inverter connected before it. The busbar then carries at most the
+rating of that device, and InA ≥ In is enough. Do not use the `board` result for that arrangement.
+
+**Export limit.** `acMaxA` is the inverter's largest current, with or without an export limiter. The limiter acts at the
+meter, while the busbar can still carry the full output to the loads. `incomer` is therefore strict where one is fitted.
 
 The standards IEC 60364-7-712, IEC 62548, BS 7671 and AS/NZS 5033 are sold. Their rules appear here only where a public
 document quotes them. Current factors for bifacial modules, derating of cables on a roof and operator limits are inputs.
@@ -188,8 +236,11 @@ document quotes them. Current factors for bifacial modules, derating of cables o
 ## Not checked
 
 Fuse voltage rating, DC isolators, surge protection, insulation, main DC cables after a combiner, start voltage,
-strings per terminal, largest array power, earthing of frames and the inverter's own share of the fault current. Add that share
+strings per terminal, largest array power, export limiters, earthing of frames and the inverter's own share of the fault current. Add that share
 to `prospectiveA` yourself.
+
+A maker can have more rules than the data sheet shows. For its SMT series [GoodWe][goodwe] asks for less than 120 V between the
+trackers of one inverter. Such rules are not checked, so read the maker's string design note.
 
 [ross]: https://pvlib-python.readthedocs.io/en/stable/reference/generated/pvlib.temperature.ross.html
 [goodwe]: https://community.goodwe.com/static/images/2023-10-0790362.pdf
@@ -199,6 +250,11 @@ to `prospectiveA` yourself.
 [kd185]: https://reenergyhub.com/files/hersteller/Kyocera/pdf/Kyocera_KD185GX-LPU_EN.pdf
 [pvlib]: https://pvlib-python.readthedocs.io/en/stable/
 [ja]: https://www.enerklima.it/wp-content/uploads/2023/05/ja-solar-jam72s30-525-530-540-545-550-scheda-tecnica-pannelli-solari.monocristallini.pdf
+[smadc]: https://manuals.sma.de/SBxx-1AV-41/en-US/391157771.html
+[csi]: https://static.csisolar.com/wp-content/uploads/sites/5/2021/04/19170115/Installation_Manual_of_Bifacial_Module_en_v1.8.pdf
+[bplus]: https://www.doepke.de/uploads/tx_doepkeproducts/datenblatt/doepke_09136895_dbl_en.pdf
+[smarcd]: https://files.sma.de/downloads/RCD-TI-en-45.pdf
+[sma4105]: https://files.sma.de/downloads/Flyer_Niederspr-ADE123016w.pdf
 [tesla]: https://energylibrary.tesla.com/docs/Public/EnergyStorage/Powerwall/3/SystemDesign/en-us/GUID-E43D0BF8-6B91-469A-813A-C3EFC27D87DB.html
 [smapl]: https://files.sma.de/downloads/DC-PL-en-11.pdf
 [goodwe210]: https://community.goodwe.com/static/images/2023-05-26417097.pdf

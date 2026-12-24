@@ -1,6 +1,6 @@
 // Predicates shared by the string range, the array check and the layout list.
 // Each limit is written once, so the three functions agree at the boundary.
-import type { CellRange, Check, InputWarning, Inverter, PvModule, Tracker } from "./types.js";
+import type { CellRange, Check, Inverter, PvModule, Tracker } from "./types.js";
 
 // Links are on the solar page of the site, site/solar.md.
 export const clauses = {
@@ -9,8 +9,11 @@ export const clauses = {
   windowHigh: "GoodWe SA-B-20230920-002 2.1",
   current: "GoodWe SA-B-20230508-001 2.1",
   shortCircuit: "AS/NZS 5033:2021 3.3.3 (a), quoted by SMA Australia",
+  declaredFactor: "shortCircuitFactor, declared by the caller",
+  mixed: "SMA SBxx-1AV-41 manual, requirements for the PV modules per input",
   reverse: "DTI URN 06/1972 2.1.10",
   fuse: "IEC 60364-7-712:2017 712.433.1.101.2, quoted by EIG",
+  bifacialFuse: "CSI Solar IM/GN-BM-EN/1.8, minimum string fuse rating",
   capacity: "DTI URN 06/1972 2.1.2, 2.1.5 and 2.1.10",
   drop: "DTI URN 06/1972 2.1.4.1",
 };
@@ -75,6 +78,10 @@ export function validateCell(cell: CellRange) {
 
 export function trackerAt(inverter: Inverter, index: number): Tracker {
   positive(inverter.dcMaxV, "dcMaxV");
+  if (inverter.shortCircuitFactor !== undefined) {
+    if (!(inverter.shortCircuitFactor >= 1)) throw new RangeError("shortCircuitFactor");
+    positive(inverter.shortCircuitFactor, "shortCircuitFactor");
+  }
   const tracker = Number.isSafeInteger(index) ? inverter.trackers[index] : undefined;
   if (!tracker) throw new RangeError(`tracker ${index} is not on the inverter`);
   positive(tracker.minV, "minV");
@@ -131,15 +138,28 @@ export function seriesChecks(m: PvModule, inverter: Inverter, t: Tracker, cell: 
 
 export const designCurrent = (m: PvModule) => currentMargin * m.currentFactor * m.iscA;
 
-export const shortCircuit = (m: PvModule, t: Tracker, strings: number) =>
-  atMost(clauses.shortCircuit, strings * designCurrent(m), t.maxShortCircuitA);
-
-export const inputCurrent = (m: PvModule, strings: number) => strings * m.impA;
-
-export function inputWarnings(m: PvModule, t: Tracker, tracker: number, strings: number): InputWarning[] {
-  const value = inputCurrent(m, strings);
-  return value > t.maxInputA ? [{ tracker, clause: clauses.current, value, limit: t.maxInputA }] : [];
+export function shortCircuit(m: PvModule, { shortCircuitFactor }: Inverter, t: Tracker, strings: number): Check {
+  const factor = shortCircuitFactor ?? currentMargin;
+  const clause = shortCircuitFactor === undefined ? clauses.shortCircuit : clauses.declaredFactor;
+  return atMost(clause, strings * (factor * m.currentFactor * m.iscA), t.maxShortCircuitA);
 }
+
+export const inputCurrent = (m: PvModule, strings: number) => strings * (m.currentFactor * m.impA);
 
 // The other strings on a tracker feed a faulted one.
 export const reverseCurrent = (m: PvModule, strings: number) => (strings - 1) * designCurrent(m);
+
+// The limits of a layout, in the order in which removedBy adds them.
+export const limitNames = ["voltage", "system", "windowHigh", "windowLow", "reverse", "shortCircuit"] as const;
+export type LimitName = typeof limitNames[number];
+
+export function layoutLimits(m: PvModule, inverter: Inverter, t: Tracker, cell: CellRange, series: number) {
+  const { voltage, system, windowHigh, windowLow } = seriesChecks(m, inverter, t, cell, series);
+  const inSeries = {
+    voltage: voltage.pass, system: system.pass, windowHigh: windowHigh.pass, windowLow: windowLow.pass,
+  };
+  return (strings: number): Record<LimitName, boolean | null> => ({
+    ...inSeries, reverse: reverseCurrent(m, strings) <= m.seriesFuseA,
+    shortCircuit: shortCircuit(m, inverter, t, strings).pass,
+  });
+}

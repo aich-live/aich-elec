@@ -2,10 +2,9 @@
 // Current flows toward the origin, so the drop of that circuit is a rise at the inverter.
 import { checkCircuit } from "../index.js";
 import type { CircuitRow, Rules, Supply } from "../index.js";
+import { imbalance } from "./imbalance.js";
 import { atMost, nonnegative, positive, verdict } from "./limits.js";
 import type { Check, SourceBoard, SourceCircuit } from "./types.js";
-
-const phases = ["L1", "L2", "L3"] as const;
 
 function validate(s: Supply, c: SourceCircuit) {
   const { inverter, phase } = c;
@@ -35,31 +34,27 @@ function backFeed(c: SourceCircuit, board: SourceBoard) {
   };
 }
 
-// IEC 60364-7-712, quoted by EIG: type B unless the sides are separated or the maker says otherwise.
-function rcd(c: SourceCircuit) {
-  const { separated, typeBNotRequired } = c.inverter;
-  const type = c.rcd?.type ?? null;
-  const excused = separated === true || typeBNotRequired === true;
-  const known = separated === false && typeBNotRequired === false;
-  const pass = type === null || type === "B" || excused ? true : known ? false : null;
-  return { clause: "IEC 60364-7-712, quoted by EIG", type, typeBRequired: excused ? false : known ? true : null, pass };
+// Type B, or B+ which also covers the currents of type B (DIN VDE 0664-400), suits every inverter. Where type B is
+// not needed, SMA RCD-TI-en-45 4.1 names type A, and type F extends type A. No source read names type AC, so it has
+// no verdict there. Any other name has none either.
+function typePass(type: string, typeBRequired: boolean | null): boolean | null {
+  if (type === "B" || type === "B+") return true;
+  if (type === "A" || type === "F") return typeBRequired === null ? null : !typeBRequired;
+  return type === "AC" && typeBRequired ? false : null;
 }
 
-// Largest difference between phases: load alone, source alone, and both. Generation counts as negative.
-function imbalance(s: Supply, c: SourceCircuit, board: SourceBoard): Check {
-  const clause = "EIG, Power quality, impact of solar self-consumption";
-  const limit = board.maxImbalanceA === undefined ? null : nonnegative(board.maxImbalanceA, "maxImbalanceA");
-  if (s.phases === 1 || c.phase === "ABC") return { clause, value: 0, limit, pass: true };
-  const source = phases.map(p => (p === c.phase ? -c.inverter.acMaxA : 0));
-  const spread = (amps: readonly number[]) => Math.max(...amps) - Math.min(...amps);
-  if (!board.phaseA) {
-    // Source alone is one of the three states. It can prove a failure, not a pass.
-    const value = spread(source);
-    return { clause, value, limit, pass: limit !== null && value > limit ? false : null };
+// IEC 60364-7-712, quoted by EIG: type B unless the sides are separated or the maker says otherwise.
+function rcd(s: Supply, c: SourceCircuit, circuit: CircuitRow) {
+  const { separated, typeBNotRequired } = c.inverter;
+  const excused = separated === true || typeBNotRequired === true;
+  const typeBRequired = excused ? false : separated === false && typeBNotRequired === false ? true : null;
+  if (!c.rcd) {
+    // SMA RCD-TI-en-45 2.1 and 2.3: needed on TT, and on TN where the breaker does not disconnect in time.
+    const needed = s.system === "TT" || !circuit.fault.pass;
+    return { clause: "IEC 60364-4-41, quoted by SMA RCD-TI-en-45 2.1", type: null, typeBRequired, pass: !needed };
   }
-  const load = phases.map(p => nonnegative(board.phaseA![p], `phaseA.${p}`));
-  const both = load.map((amps, i) => amps + source[i]!);
-  return atMost(clause, Math.max(spread(load), spread(source), spread(both)), limit);
+  const type = c.rcd.type.trim().toUpperCase();
+  return { clause: "IEC 60364-7-712, quoted by EIG", type, typeBRequired, pass: typePass(type, typeBRequired) };
 }
 
 export function checkConnection(s: Supply, c: SourceCircuit, board: SourceBoard, rules: Rules) {
@@ -70,7 +65,7 @@ export function checkConnection(s: Supply, c: SourceCircuit, board: SourceBoard,
   // A source runs at full output for hours, so no demand factor applies.
   const circuit = checkCircuit(s, { id, cable, device, loads, ...protectedBy },
     { ...rules, demand: { [id]: 1 }, maxDropPercent: maxRisePercent });
-  const checks = { rise: rise(circuit, s), ...backFeed(c, board), rcd: rcd(c), imbalance: imbalance(s, c, board) };
+  const checks = { rise: rise(circuit, s), ...backFeed(c, board), rcd: rcd(s, c, circuit), imbalance: imbalance(s, c, board) };
   const pass = verdict([circuit.pass, ...Object.values(checks).map(check => check.pass)]);
   return { circuit, ...checks, pass };
 }

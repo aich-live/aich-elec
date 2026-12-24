@@ -10,7 +10,8 @@ EIG *Photovoltaic system sizing* gives three limits for N modules in series and 
 - N × Vmpp at the highest cell temperature > the lower end of the tracking window. N × Vmpp at the lowest
   temperature should stay below the upper end.
 - P × Isc < the maximum input current of the tracker. Data sheets now print two limits: P × Impp against the operating
-  current, where an excess loses energy, and 1.25 × P × Isc against the short-circuit limit, which protects the inverter.
+  current, where an excess loses energy, and 1.25 × P × Isc against the short-circuit limit, which protects the inverter. The factor 1.25 is
+  from AS/NZS 5033:2021 as quoted by SMA Australia. Some makers accept a string at 1.0 × Isc.
 
 Voltage at a cell temperature T is V(25 °C) × (1 + β × (T − 25)), with β per °C from the data sheet. Voc and
 Vmpp have different coefficients. If a data sheet gives none for Vmpp, that check stays without a verdict. The caller may

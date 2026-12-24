@@ -71,7 +71,28 @@ test("RCD type B unless separated or excused by the maker", () => {
   assert.equal(type("A", { typeBNotRequired: undefined }).rcd.pass, null);
   assert.equal(type("A", { typeBNotRequired: undefined }).pass, null);
   assert.equal(type("B", { typeBNotRequired: undefined }).rcd.pass, true);
-  assert.deepEqual([type(undefined).rcd.pass, type(undefined).rcd.typeBRequired], [true, true]);
+});
+
+test("RCD names: case, B+ and types no source decides", () => {
+  const rcd = (type, changes) => connect({ rcd: { deltaA: 0.03, type }, inverter: { ...inverter, ...changes } }).rcd;
+  const needed = { typeBNotRequired: false };
+  const unknown = { typeBNotRequired: undefined };
+  assert.deepEqual(["b", " B ", "B+", "b+", "a", "F", "AC"].map(t => rcd(t, needed).pass),
+    [true, true, true, true, false, false, false]);
+  assert.equal(rcd("b+", needed).type, "B+");
+  // The maker excuses type B: SMA names type A. Type AC and unknown names are named by no source.
+  assert.deepEqual(["A", "F", "AC", "ac", "S"].map(t => rcd(t, {}).pass), [true, true, null, null, null]);
+  assert.deepEqual(["B", "A", "AC"].map(t => rcd(t, unknown).pass), [true, null, null]);
+  assert.equal(connect({ rcd: { deltaA: 0.03, type: "AC" } }).pass, null);
+});
+
+test("no RCD passes only where the breaker disconnects in time", () => {
+  assert.deepEqual([connect().rcd.pass, connect().rcd.type], [true, null]);
+  // TN: B16 needs 80 A, 0.95 × 230 / 80 = 2.73 Ω. A source of 2.8 Ω is too much.
+  assert.equal(connect({}, {}, { ze: 2.8 }).rcd.pass, false);
+  const tt = c => connect(c, {}, { system: "TT", ze: undefined, ra: 100 });
+  assert.deepEqual([tt({}).rcd.pass, tt({}).pass], [false, false]);
+  assert.deepEqual([tt({ rcd: { deltaA: 0.3, type: "A" } }).rcd.pass, tt({ rcd: { deltaA: 0.3, type: "A" } }).pass], [true, true]);
 });
 
 test("imbalance of a single-phase inverter on three phases", () => {
@@ -86,6 +107,43 @@ test("imbalance of a single-phase inverter on three phases", () => {
   // Without loads the source alone proves a failure, not a pass.
   assert.deepEqual([at(undefined, 15.9).pass, at(undefined, 16).pass], [false, null]);
   assert.equal(connect().imbalance.pass, true);
+});
+
+test("imbalance: one-phase sources on a phase are added up", () => {
+  // SMA's leaflet on VDE-AR-N 4105: the uncoupled one-phase inverters of a phase may give 4.6 kVA together, 20 A.
+  const row = (otherSourcesA, phaseA = { L1: 0, L2: 0, L3: 0 }) =>
+    connect({}, { otherSourcesA, phaseA, maxImbalanceA: 20 }, { phases: 3 }).imbalance;
+  assert.deepEqual([row(16).value, row(16).pass], [32, false]);
+  assert.deepEqual([row(4).value, row(4).pass, row(5).pass], [20, true, false]);
+  // Without the loads the sources alone still prove it.
+  const bare = connect({}, { otherSourcesA: 16, maxImbalanceA: 20 }, { phases: 3 }).imbalance;
+  assert.deepEqual([bare.value, bare.pass], [32, false]);
+});
+
+test("imbalance: sources of one phase beside a three-phase inverter", () => {
+  const row = (otherSourcesPhase, phaseA = { L1: 0, L2: 0, L3: 0 }) => connect(
+    { phase: "ABC", inverter: { ...inverter, phases: 3 } },
+    { ratedA: 250, otherSourcesA: 32, phaseA, maxImbalanceA: 20, ...(otherSourcesPhase && { otherSourcesPhase }) }, { phases: 3 },
+  );
+  assert.deepEqual([row().imbalance.value, row().imbalance.pass, row().pass], [null, null, null]);
+  assert.deepEqual([row("L2").imbalance.value, row("L2").imbalance.pass], [32, false]);
+  // The three-phase inverter adds nothing to it.
+  assert.deepEqual([row("L2").imbalance.withInverterA, row("L2").imbalance.withoutInverterA], [32, 32]);
+  assert.deepEqual([row("ABC").imbalance.value, row("ABC").imbalance.pass], [0, true]);
+  const other = otherSourcesPhase => connect({}, { otherSourcesA: 5, otherSourcesPhase }, { phases: 3 });
+  assert.throws(() => other("L2"), /otherSourcesPhase/);
+  assert.throws(() => other("N"), /otherSourcesPhase/);
+  assert.equal(other("L1").imbalance.value, 21);
+});
+
+test("imbalance: a load that breaks the limit alone is not the inverter's fault", () => {
+  // Loads 40, 5, 5: spread 35. With 16 A on L1: 24, 5, 5, spread 19. The inverter alone: 16.
+  const { value, pass, withInverterA, withoutInverterA } =
+    connect({}, { phaseA: { L1: 40, L2: 5, L3: 5 }, maxImbalanceA: 20 }, { phases: 3 }).imbalance;
+  assert.deepEqual([value, pass, withInverterA, withoutInverterA], [35, false, 19, 35]);
+  // Loads 10, 20, 25: 15 without the inverter, 31 with it.
+  const raised = connect({}, { phaseA: { L1: 10, L2: 20, L3: 25 }, maxImbalanceA: 20 }, { phases: 3 }).imbalance;
+  assert.deepEqual([raised.withInverterA, raised.withoutInverterA], [31, 15]);
 });
 
 test("three-phase inverter: line voltage, equal phases", () => {

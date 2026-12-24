@@ -1,9 +1,10 @@
 // String layouts that place every module of one roof plane on an inverter without string fuses.
 // Order: layouts without a warning, then fewest strings, then the longest strings on the lowest tracker.
-import {
-  counted, inputWarnings, reverseCurrent, seriesChecks, shortCircuit, trackerAt, validateCell, validateModule, verdict,
-} from "./limits.js";
+import { counted, layoutLimits, trackerAt, validateCell, validateModule, verdict } from "./limits.js";
+import type { LimitName } from "./limits.js";
+import { removedBy } from "./removed.js";
 import type { CellRange, InputWarning, Inverter, PvModule, Tracker } from "./types.js";
+import { inputWarnings } from "./warnings.js";
 
 export interface TrackerStrings {
   tracker: number;
@@ -19,16 +20,22 @@ export interface Layout {
   warnings: readonly InputWarning[];
 }
 
+export interface Layouts {
+  layouts: readonly Layout[];
+  // Null when there is a layout. Otherwise the limit that removed the last one. The limits are applied in this
+  // order: voltage, system, windowHigh, windowLow, reverse, shortCircuit.
+  removedBy: LimitName | null;
+}
+
 type Option = { series: number; strings: number; pass: true | null };
 const largestList = 10000;
 
 function options(m: PvModule, inverter: Inverter, t: Tracker, cell: CellRange, modules: number): Option[] {
   const found: Option[] = [];
   for (let series = modules; series >= 1; series -= 1) {
-    const checks = Object.values(seriesChecks(m, inverter, t, cell, series)).map(c => c.pass);
+    const limits = layoutLimits(m, inverter, t, cell, series);
     for (let strings = 1; series * strings <= modules; strings += 1) {
-      const reverse = reverseCurrent(m, strings) <= m.seriesFuseA;
-      const pass = verdict([...checks, shortCircuit(m, t, strings).pass, reverse]);
+      const pass = verdict(Object.values(limits(strings)));
       if (pass === false) break;
       found.push({ series, strings, pass });
     }
@@ -93,7 +100,7 @@ function toLayout(m: PvModule, slots: readonly Slot[], picked: readonly number[]
 
 export function stringLayouts(
   module: PvModule, inverter: Inverter, cell: CellRange, plane: { modules: number; trackers?: readonly number[] },
-): Layout[] {
+): Layouts {
   validateModule(module);
   validateCell(cell);
   const modules = counted(plane.modules, "modules");
@@ -121,5 +128,9 @@ export function stringLayouts(
     }
   };
   place(0, modules);
-  return layouts.sort(compare);
+  const trackers = slots.map(({ values }) => values);
+  return {
+    layouts: layouts.sort(compare),
+    removedBy: layouts.length ? null : removedBy(module, inverter, trackers, cell, modules),
+  };
 }

@@ -2,6 +2,8 @@
 import { coefficient } from "./limits.js";
 
 /**
+ * For modules with crystalline silicon cells only. For thin film the result is often on the unsafe side.
+ *
  * Pmp = Vmp × Imp gives β(Vmp) = γ(Pmax) − α(Imp). Sheets print α(Isc), not α(Imp), so this returns γ − α(Isc).
  * The magnitude is too large, and the window check strict, as long as Imp rises no faster than Isc.
  * Both arguments are fractions per °C. Pass the result as `betaVmpPerC`: nothing else in the library calls this.
