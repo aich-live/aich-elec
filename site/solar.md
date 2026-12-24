@@ -125,12 +125,12 @@ when hot and passes strings with too few modules.
 
 **Sheets that print a Vmpp coefficient**, in %/°C:
 
-| Module | Pmax | Isc | Vmpp printed | Substitute | Difference |
-| --- | --- | --- | --- | --- | --- |
-| [Evergreen ES-A fa3][evergreen] | −0.43 | +0.05 | −0.40 | −0.48 | −0.08, safe |
-| [Kyocera KD260GX-LFB2][kd260] (copy in a trade directory) | −0.45 | +0.06 | −0.48 | −0.51 | −0.03, safe |
-| [Kyocera KD145SX-UFU][kd145] (reseller's copy) | −0.46 | +0.06 | −0.52 | −0.52 | 0 |
-| [Kyocera KD185GX-LPU][kd185] (copy in a sheet collection) | −0.45 | +0.06 | −0.52 | −0.51 | +0.01, not safe |
+| Module | Pmax and Isc | Vmpp printed | Substitute | Difference |
+| --- | --- | --- | --- | --- |
+| [Evergreen ES-A fa3][evergreen] | −0.43, +0.05 | −0.40 | −0.48 | −0.08, safe |
+| [Kyocera KD260GX-LFB2][kd260] (copy in a trade directory) | −0.45, +0.06 | −0.48 | −0.51 | −0.03, safe |
+| [Kyocera KD145SX-UFU][kd145] (reseller's copy) | −0.46, +0.06 | −0.52 | −0.52 | 0 |
+| [Kyocera KD185GX-LPU][kd185] (copy in a sheet collection) | −0.45, +0.06 | −0.52 | −0.51 | +0.01, not safe |
 
 For KD185GX-LPU the error at 71.25 °C is 0.46% of Vmpp at 25 °C. Kyocera's printed values do not satisfy γ = β(Vmp) + α(Imp):
 they miss it by 0.01 to 0.06 %/°C. These are four older silicon modules from two makers. No current sheet with a printed
@@ -213,7 +213,7 @@ check does not use that allowance and compares with the printed rating itself. D
 **RCD.** Names are read without regard to case. Type B+ counts as type B: [Doepke][bplus] describes it as detecting smooth DC as
 well. Type A and F pass where type B is not needed. [SMA][smarcd] names type A for that case. No source read names type AC for it,
 so AC and unknown names have `pass: null` there. Without an RCD the check passes only if the breaker disconnects in time on a TN
-supply. A TT supply needs one, as [SMA][smarcd] and `checkCircuit` state. Additional protection, fire protection and rules of the
+supply: a photovoltaic circuit needs none as such ([IET][wm99], [SMA][smarcd] 2.3). A TT supply needs one, as SMA 2.1 states. Additional protection, fire protection and rules of the
 operator can also require one. Those are not checked.
 
 **Phase balance.** [Schneider][quality] recommends spreading one-phase inverters evenly over the phases and gives no method.
@@ -221,7 +221,7 @@ operator can also require one. Those are not checked.
 4.6 kVA, 20 A, in total. So `otherSourcesA` counts on the inverter's phase. Beside a three-phase inverter, name the phase in
 `otherSourcesPhase`. Without it the verdict is null. Taking the largest difference over load, inverter and other sources, each on or
 off, is derived here. `withInverterA` and `withoutInverterA` split the result. If only the second is above the limit, the load
-breaks it and the inverter is not the cause. The limit belongs to the network operator and is an input.
+or the other sources break it and the inverter is not the cause. The limit belongs to the network operator and is an input.
 
 **Connection upstream of the board.** The `board` check assumes that the inverter feeds the busbar. The [IET][iet] also shows an
 extra device directly upstream of the board with the inverter connected before it. The busbar then carries at most the
@@ -261,6 +261,7 @@ trackers of one inverter. Such rules are not checked, so read the maker's string
 [as5033]: https://www.sma-australia.com.au/for-solar-professionals/as-nzs-5033-2021-array-current-calculations-for-sma-inverters
 [dti]: https://mcscertified.com/wp-content/uploads/2025/06/Guide_to_the_installation_of_PV_systems_2nd_Edition.pdf
 [safety]: https://www.electrical-installation.org/enwiki/PV_System:_how_to_ensure_safety_during_normal_operation
+[wm99]: https://electrical.theiet.org/media/qitdhq0x/wiring-matters-issue-99-march-2024.pdf
 [iet]: https://electrical.theiet.org/wiring-matters/years/2024/103-november-2024/how-does-the-installation-of-microgeneration-affect-the-rated-current-of-a-consumer-unit
 [quality]: https://www.electrical-installation.org/enwiki/Power_quality_-_impact_of_solar_self-consumption
 [longi]: https://static.longi.com/Installation_Manual_for_LON_Gi_Solar_PV_Modules_V17_15f62c5b73.pdf
