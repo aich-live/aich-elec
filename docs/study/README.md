@@ -2,7 +2,7 @@
 
 How other projects and public guides solve the parts of low-voltage design that `aich-elec` does not cover.
 One page for each gap: who solves it, how, which inputs it needs, where the numbers come from and how a
-result can be verified. Nothing on these pages is implemented yet.
+result can be verified. The pages describe methods, not functions of the library.
 
 | Page | Gap |
 | --- | --- |
@@ -18,7 +18,7 @@ result can be verified. Nothing on these pages is implemented yet.
 
 ## Projects
 
-The licence file of each was read at the commit shown before any source was opened. No code was copied.
+Licences are those of the licence file at the commit shown. No code was copied.
 
 | Project | Licence | Commit | Used for |
 | --- | --- | --- | --- |
@@ -30,17 +30,16 @@ The licence file of each was read at the commit shown before any source was open
 | [NatLabRockies/REopt.jl](https://github.com/NatLabRockies/REopt.jl) | Apache-2.0 | 9dafc721 | Outage simulation, sizing inputs |
 | [Pinnnnnneapple/pvstring](https://github.com/Pinnnnnneapple/pvstring) | MIT | 689021f5 | String method, as a hint |
 
-A repository is a hint about method, not a source of numbers. One example shows why. python-electric computes
-a rod electrode as ρ/(2π·d)·ln(2πL/d), with the diameter where the length belongs. For a 2 m rod of 16 mm in
-100 Ω·m soil it gives about 6,600 Ω. The guide's approximation ρ/L gives 50 Ω.
+A repository is a hint about method, not a source of numbers. Every value needs a public document that carries it.
 
 ## Equipment databases
 
 SAM and pvlib carry copies of the California Energy Commission module and inverter lists. The code licence
 does not settle the terms of that data. The commission's
-[conditions of use](https://www.energy.ca.gov/conditions-of-use) allow no copying or redistribution of site
-material without authorisation and prohibit commercial use. These lists should not be shipped with a library
-or a product without written permission. Module and inverter values are inputs from the data sheet.
+[conditions of use](https://www.energy.ca.gov/conditions-of-use) make most site material free for public use with
+credit, but exclude third-party material and restrict commercial use of some of it. They do not say which part
+covers values that manufacturers submit. The terms are therefore not established, and the lists should not be
+shipped without written confirmation. Module and inverter values are inputs from the data sheet.
 
 ## Public sources
 

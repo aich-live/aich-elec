@@ -42,6 +42,9 @@ EIG *Residential electrical installation: Circuits* states equal line, neutral a
 ## Verification
 
 - Every returned circuit passes `checkCircuit`. Every rated size below it fails with the same device.
-- EIG worked examples already in the tests (G31, G32, G53): the chosen size must not be larger than the example's
-  size when the example's device and limits are given.
+- EIG Fig. G53: with a let-through energy of 327,184 A²s and Cu XLPE sizes of 2.5, 4 and 6 mm², the smallest that
+  withstands it is 4 mm². One A²s more gives 6 mm².
+- EIG *Worked example of cable calculation*, circuit C7: 140 kW at cos φ 0.85 is 238 A, and Cu PVC in method F needs 95 mm².
+  It is the only example found that goes from a load to a building cable size. The library lists neither method F nor
+  95 mm², so its correct answer today is a refusal. Adding them from Fig. G21 would make this a test.
 - Property: with one device, a longer run, a hotter ambient or more grouped circuits never gives a smaller size.

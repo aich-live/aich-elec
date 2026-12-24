@@ -16,7 +16,8 @@ Vmpp have different coefficients. If a data sheet gives none for Vmpp, that chec
 
 - **Cold cell**: before sunrise the cell is near air temperature, so the lowest air temperature is used.
 - **Hot cell**: air temperature plus a rise with irradiance. pvlib implements several published models. The
-  nominal-temperature form is Tair + (NOCT − 20) × G/800.
+  nominal-temperature form is Tair + (NOCT − 20) × G/800, with G in W/m² (Ross, 15th IEEE Photovoltaic Specialist
+  Conference, 1981, as cited by pvlib; the paper itself was not read).
 - **One string, one plane**: modules in series carry one current. Different tilt, azimuth or shading in a string
   limits all of it to the weakest module. Arrays that differ need their own tracker or their own string.
 
@@ -38,11 +39,15 @@ Inputs: hourly DC power, AC rating, nominal efficiency.
 
 ## 3. DC cables and string fuses
 
-- **Current**: at least 1.25 × Isc (DTI 2006 section 2.1.2).
+- **Current**: at least 1.25 × Isc (DTI 2006 section 2.1.2). A string cable without fuses among P parallel strings
+  needs (P − 1) × 1.25 × Isc when that is larger (section 2.1.10).
 - **Reverse current**: with P parallel strings a faulted one receives up to (P − 1) × Isc. EIG *PV system: how
   to ensure safety during normal operation* requires string protection when 1.35 × the module's reverse
   current rating is less than (P − 1) × Isc,max. One or two strings need none.
 - **Fuse**: between 1.5 and 2.4 × Isc (same page), and not above the series fuse rating on the module's data sheet.
+- **Where the two guides differ**: DTI 2006 omits fuses for up to three strings if the module withstands
+  2 × 1.15 × Isc, and limits the fuse to below 2 × Isc. EIG quotes the 2017 edition of IEC 60364-7-712, which is
+  newer, so its test on the module's reverse current decides. The module's series fuse rating caps the fuse in both.
 - **Drop**: two conductors, resistance at operating temperature and no reactance.
 - **Ampacity** of PV cable in free air on a roof: no public table was found. The maker's rating and derating
   must be inputs. Without them the check is refused.
