@@ -23,7 +23,7 @@ test("README G30 single-phase 2.5 mm² lighting example gives 7.6 V", () => {
 });
 
 test("the installation link and NOTICE carry the version of the package", () => {
-  const read = name => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
+  const read = name => readFileSync(new URL(`../${name}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
   const { version } = JSON.parse(read("package.json"));
   assert.ok(read("README.md").includes(`/releases/download/v${version}/aich-elec-${version}.tgz`));
   assert.ok(read("NOTICE").startsWith(`aich-elec ${version}\n`));
