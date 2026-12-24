@@ -112,6 +112,33 @@ Use one drop field, `mvPerAmpM` or `xOhmKm`. Set `soilResistivity` for buried ca
 optional `ci` for extra derating. The balanced flag selects three loaded conductors instead of two.
 Both providers reject missing table entries with `RangeError`.
 
+### Solar
+
+`aich-elec/solar` checks string lengths against an inverter and the inverter's circuit against the board.
+See the [worked example, sources and refusals](https://elec.aich.live/solar).
+
+    import { checkArray, checkConnection, stringLayouts, stringRange } from "aich-elec/solar";
+
+    stringRange(module: PvModule, inverter: Inverter, tracker: number, cell: CellRange)
+    checkArray(inverter: Inverter, strings: readonly PvString[], cell: CellRange, rules?: { maxDropPercent?: number })
+    checkConnection(s: Supply, c: SourceCircuit, board: SourceBoard, rules: Rules)
+    stringLayouts(module: PvModule, inverter: Inverter, cell: CellRange, plane: { modules: number, trackers?: number[] })
+
+| Function | Returns |
+| --- | --- |
+| stringRange | Fewest (`min`) and most (`max`) modules in series, and the most the voltage limits allow (`maxByVoltage`) |
+| checkArray | Voltage, window, reverse current, fuse, cable capacity and drop of each string, and currents of each tracker |
+| checkConnection | A `checkCircuit` row, voltage rise, board and incomer with back-feed, RCD type and phase imbalance |
+| stringLayouts | Every layout of a plane's modules without string fuses, fewest strings first |
+
+Each check has `value`, `limit` and `pass`. A missing input makes `pass` null, never a pass. Temperature coefficients
+are fractions per °C, so −0.24 %/°C is `-0.0024`. Cell temperature is an input. Mixed planes or shading
+classes in one string and unequal strings in parallel raise `RangeError`.
+
+IEC 60364-7-712, IEC 62548, BS 7671 and AS/NZS 5033 are sold standards. Rules come from public documents that quote them.
+Give `currentFactor` for bifacial modules, the derated `ratedA` of a roof cable and the operator's `maxImbalanceA`
+as inputs. Yield, clipping, batteries, array size, price and equipment data are not included.
+
 ### Units
 
 | Fields | Units or domain |

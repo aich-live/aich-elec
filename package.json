@@ -13,7 +13,16 @@
     "LICENSE-MIT",
     "LICENSE-APACHE"
   ],
-  "exports": "./dist/index.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./solar": {
+      "types": "./dist/solar/index.d.ts",
+      "default": "./dist/solar/index.js"
+    }
+  },
   "types": "./dist/index.d.ts",
   "scripts": {
     "build": "tsc",
