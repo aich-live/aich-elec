@@ -163,7 +163,7 @@ test("the buried grouping warning of checkCircuit is given at the declared and a
     for (const soilResistivity of [1, 2.5]) {
       for (const grouping of [1, 2, 3, 4]) {
         for (let amps = 6; amps <= 32; amps++) {
-          const input = draft(amps, { method, soilResistivity, grouping, ambientC: 20, lengthM: 10 });
+          const input = draft(amps, { method, soilResistivity, grouping, ambientC: 20, lengthM: 10 }, "ABC");
           const limits = circuitLimits(s, input, size(4), breaker(32), rules);
           const warnings = value => at(limits, s, input, size(4), breaker(32), rules, { grouping: value }).warnings;
           const [stated, greatest] = [warnings(grouping), limits.grouping ? warnings(limits.grouping) : []];
