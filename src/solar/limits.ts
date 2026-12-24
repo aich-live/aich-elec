@@ -2,12 +2,12 @@
 // Each limit is written once, so the three functions agree at the boundary.
 import type { CellRange, Check, Inverter, PvModule, Tracker } from "./types.js";
 
-// Links are in README and on the solar page of the site.
+// Links are on the solar page of the site, site/solar.md.
 export const clauses = {
   voltage: "SMA DC-PL-en-11 3.2.2.1",
   windowLow: "SMA DC-PL-en-11 3.2.2.2",
   windowHigh: "GoodWe SA-B-20230920-002 2.1",
-  current: "EIG, Photovoltaic system sizing",
+  current: "GoodWe SA-B-20230508-001 2.1",
   shortCircuit: "AS/NZS 5033:2021 3.3.3 (a), quoted by SMA Australia",
   reverse: "DTI URN 06/1972 2.1.10",
   fuse: "IEC 60364-7-712:2017 712.433.1.101.2, quoted by EIG",

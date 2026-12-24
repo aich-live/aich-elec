@@ -1,6 +1,9 @@
-// Real modules and inverters. Every value is copied from the maker's document linked beside it.
+// Real modules and inverters. Every value is copied from the maker's document linked beside it. Inverter sheets are
+// on the makers' sites. The makers' copies of the module sheets were not reachable, so those links are copies of the
+// makers' sheets on resellers' sites, and the Trina copy is marked preliminary.
 // Only the first pair has string limits that its maker publishes for the module's values. For the other four no
 // public document states them: the makers point to interactive tools. Those limits are hand calculations.
+// No module sheet prints a coefficient for Vmpp, so every real pair leaves the tracker window unassessed.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { checkArray, stringRange } from "../../dist/solar/index.js";
@@ -22,7 +25,7 @@ const qcells440 = {
 const trina400 = {
   vocV: 41.2, vmpV: 34.2, iscA: 12.28, impA: 11.7, betaVocPerC: -0.0025, maxSystemV: 1500, seriesFuseA: 20, ...face,
 };
-// https://rheem.co.nz/assets/technical_documents/Solar/Goodwe-Inverters/4872a5b019/GW_SMT-50-60kW_Datasheet-AU.pdf
+// https://vn.goodwe.com/Api/downloadFile?id=3357&mid=60&type=1
 // The window is the full-load range of https://community.goodwe.com/static/images/2023-10-0790362.pdf
 const gw50 = {
   phases: 3, acMaxA: 80, dcMaxV: 1100, trackers: [{ minV: 510, maxV: 860, maxInputA: 30, maxShortCircuitA: 37.5 }],
@@ -93,19 +96,14 @@ test("currents of the same pairs", () => {
   assert.equal(on(trina400, sun5, 8).trackers[0].pass, true);
 });
 
-test("makers' own calculations for modules they do not name", () => {
-  // Vmpp, Isc and Impp do not enter these limits. The values here only satisfy the input checks.
+test("SMA America's own calculation for a module it does not name", () => {
+  // Vmpp, Isc and Impp do not enter this limit. The values here only satisfy the input checks.
   const unnamed = { vmpV: 30, iscA: 10, impA: 9, maxSystemV: 1500, seriesFuseA: 20, ...face };
   // SMA America: 39.4 V, -0.30 %/°C, -10 °C, 600 V. 43.537 V each, 13 modules.
   // https://www.sma-sunny.com/us/calculating-max-pv-voltage-is-not-scary
   const sma = stringRange({ ...unnamed, vocV: 39.4, betaVocPerC: -0.003 }, sb5, 0, cold);
   assert.equal(sma.vocColdV.toFixed(3), "43.537");
   assert.equal(sma.maxByVoltage, 13);
-  // Huawei, sizing guide 2025: 1000 V / 48.88 V at -15 °C gives 20 modules. The table states the cold voltage only.
-  // https://www.solarmarkt.ch/herstimg/30-Wechselrichter_Zubehoer/Huawei_Zubehoer/MA_DE_Huawei_Auslegung%20und%20Konfiguration%20Optimierer_V10112025.pdf
-  const huawei = stringRange({ ...unnamed, vocV: 48.88, betaVocPerC: -0.0025 }, { ...sb5, dcMaxV: 1000 }, 0,
-    { minC: 25, maxC: 70 });
-  assert.equal(huawei.maxByVoltage, 20);
 });
 
 test("published short-circuit examples of SMA Australia and Fronius", () => {

@@ -29,9 +29,11 @@ function one(i) {
   }));
   const source = { id: "pv", cable, device, inverter, phase: phases === 3 ? "ABC" : "L2", maxRisePercent: 1 };
   const board = { ratedA: 100, incomerA: 63, otherSourcesA: i / 3, phaseA: { L1: i / 7, L2: 9.1, L3: 4.4 } };
+  // The circuit row belongs to the root entry and has its own tests.
+  const { circuit, ...connection } = checkConnection(supply, source, board, rules);
   return [
     stringRange(module, inverter, 0, cell), checkArray(inverter, strings, cell, { maxDropPercent: 3 }),
-    stringLayouts(module, inverter, cell, { modules: 12 + (i % 9) }), checkConnection(supply, source, board, rules),
+    stringLayouts(module, inverter, cell, { modules: 12 + (i % 9) }), connection, circuit.pass,
   ];
 }
 

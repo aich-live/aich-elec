@@ -119,7 +119,7 @@ a substitute, pass it as `betaVmpPerC` and record it.
 | --- | --- | --- |
 | `voltage`, `system` | N × Voc cold ≤ inverter input limit and module system voltage | [SMA planning guidelines 3.2.2][smapl] |
 | `windowLow`, `windowHigh` | N × Vmpp hot ≥ window minimum, N × Vmpp cold ≤ window maximum | SMA 3.2.2.2, [GoodWe 2.1][goodwe] |
-| `current` | P × Impp ≤ largest input current. A higher current is clipped, not dangerous | [Schneider][sizing] |
+| `current` | P × Impp ≤ largest input current. A higher current is limited by the inverter and loses energy | [GoodWe 2.1][goodwe210] |
 | `shortCircuit` | P × 1.25 × current factor × Isc ≤ short-circuit limit | AS/NZS 5033:2021 3.3.3, [quoted by SMA Australia][as5033] |
 | `reverse` | (P − 1) × 1.25 × Isc, or the fuse, ≤ series fuse rating | [DTI 2006 2.1.10][dti] |
 | `fuse` | 1.5 × Isc < In < 2.4 × Isc | IEC 60364-7-712:2017, [quoted by Schneider][safety] |
@@ -127,7 +127,7 @@ a substitute, pass it as `betaVmpPerC` and record it.
 | `drop` | Both conductors at operating temperature, at Impp, against N × Vmpp at 25 °C | DTI 2006 2.1.4.1 recommends below 3% |
 | `rise` | Drop of the inverter circuit with the current reversed, unity power factor | DTI 2006 2.3.1 recommends at most 1% |
 | `board` | Incoming device + all sources ≤ board rating | BS 7671 551.7.2, [quoted by the IET][iet] |
-| `incomer` | All sources ≤ incoming device, for the hours without load | Same current, other direction |
+| `incomer` | All sources ≤ incoming device, for the hours without load | Derived: the same device carries the export. No document states it |
 | `rcd` | Type B, unless separated or declared unnecessary by the maker | IEC 60364-7-712, [quoted by Schneider][quality] |
 | `imbalance` | Largest phase difference with load alone, source alone and both | Schneider, same page |
 
@@ -148,7 +148,7 @@ to `prospectiveA` yourself.
 [goodwe]: https://community.goodwe.com/static/images/2023-10-0790362.pdf
 [tesla]: https://energylibrary.tesla.com/docs/Public/EnergyStorage/Powerwall/3/SystemDesign/en-us/GUID-E43D0BF8-6B91-469A-813A-C3EFC27D87DB.html
 [smapl]: https://files.sma.de/downloads/DC-PL-en-11.pdf
-[sizing]: https://www.electrical-installation.org/enwiki/Photovoltaic_system_sizing
+[goodwe210]: https://community.goodwe.com/static/images/2023-05-26417097.pdf
 [as5033]: https://www.sma-australia.com.au/for-solar-professionals/as-nzs-5033-2021-array-current-calculations-for-sma-inverters
 [dti]: https://mcscertified.com/wp-content/uploads/2025/06/Guide_to_the_installation_of_PV_systems_2nd_Edition.pdf
 [safety]: https://www.electrical-installation.org/enwiki/PV_System:_how_to_ensure_safety_during_normal_operation

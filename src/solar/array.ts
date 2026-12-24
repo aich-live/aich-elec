@@ -6,7 +6,7 @@ import {
 } from "./limits.js";
 import type { CellRange, Check, Inverter, PvModule, PvString } from "./types.js";
 
-// Copper, per °C, EDL Table 6.14.1b (IACS), as in the AC calculation. Link in README.
+// Copper, per °C, EDL Table 6.14.1b (IACS), as in the AC calculation. Its link is in README.
 const copperPerC = 0.00393;
 
 // Return the module count of a string on one plane and in one shading class.
@@ -38,6 +38,8 @@ function overcurrent(s: PvString, parallel: number) {
     return { reverse: atMost(clauses.reverse, reverseCurrent(m, parallel), m.seriesFuseA), fuse: null };
   }
   positive(fuseA, `string ${s.id}: fuseA`);
+  // Above 1.5 and below 2.4 times Isc: IEC 60364-7-712:2017 712.433.1.101.2, quoted by EIG,
+  // "PV System: how to ensure safety during normal operation".
   const min = 1.5 * m.iscA;
   const max = 2.4 * m.iscA;
   return {
