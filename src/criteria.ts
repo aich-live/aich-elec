@@ -4,7 +4,7 @@ import sqrt from "@stdlib/math-base-special-sqrt";
 import { buriedMethods } from "./data/buried.js";
 import { materials } from "./data/materials.js";
 import { conventional, magnetic, magneticSeconds, thermal, touchLimit } from "./data/protection.js";
-import type { Cable, Circuit, Load, Phase, Rules, Supply } from "./types.js";
+import type { Cable, Circuit, Load, Phase, RatingFactors, Rules, Supply } from "./types.js";
 import { positive } from "./validate.js";
 
 /** Resistance of the whole run times its area, in Ω·mm². */
@@ -54,8 +54,9 @@ export function dropRow(s: Supply, c: Circuit, rules: Rules, phase: Phase) {
   return { clause: "IEC 60364-5-52 Annex G", volts, vdPercent, limit, pass: vdPercent <= limit };
 }
 
-export function capacityRow(c: Circuit, rules: Rules, phase: Phase, ib: number) {
-  const { it, ca, cg, cs = 1 } = rules.ratings.factors(c.cable, phase === "ABC");
+/** `factors` is what the rating provider returned for this cable. */
+export function capacityRow(c: Circuit, source: string, factors: RatingFactors, ib: number) {
+  const { it, ca, cg, cs = 1 } = factors;
   const ci = c.cable.ci === undefined ? 1 : c.cable.ci;
   const adjusted = positive(it, "it") * positive(ca, "ca") * positive(cg, "cg");
   const iz = positive(adjusted * positive(cs, "cs") * ci, "iz");
@@ -64,7 +65,7 @@ export function capacityRow(c: Circuit, rules: Rules, phase: Phase, ib: number) 
   const limit = positive(1.45 * iz, "overload limit");
   const coordinated = ib <= inA && inA <= iz;
   return {
-    clause: "IEC 60364-4-43 433.1", source: rules.ratings.source, it, ca, cg, cs, ci, iz, i2, limit,
+    clause: "IEC 60364-4-43 433.1", source, it, ca, cg, cs, ci, iz, i2, limit,
     coordinated, overload: i2 <= limit, pass: coordinated && i2 <= limit,
   };
 }

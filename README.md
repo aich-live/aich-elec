@@ -127,7 +127,8 @@ Empty offers, repeated sizes or devices, and invalid values anywhere in the offe
 
 Any field may be absent. `capacity`, `drop`, `fault`, `thermal` and `breaking` are each the row that
 `checkCircuit` returns, or `{ missing }` with the paths that criterion needs, such as
-`circuit.cable.lengthM`, `supply.ze` or `rules.maxDropPercent`. `pass` is false if any criterion fails, true if
+`circuit.cable.lengthM`, `supply.ze` or `rules.maxDropPercent`. `capacity` can also be `{ refused }` with the
+provider's reason: every field is present, but its table lacks the combination. `pass` is false if any criterion fails, true if
 all pass and null otherwise. `ib` is null until the loads and their voltage are declared.
 
 - A load needs watts or amps. The path of an absent value ends in `watts`. An empty load list counts as absent.
@@ -135,8 +136,8 @@ all pass and null otherwise. `ib` is null until the loads and their voltage are 
   and `ra`, the drop method between a coefficient and reactance, and the load phase between `u0` and `lineVoltage`.
 - An absent demand factor, circuit ID or `supply.phases` blocks no criterion.
 - TT without `rcd` fails, as in `checkCircuit`.
-- A present but invalid value raises `RangeError`, whichever criterion uses it. So does a rating table
-  without the declared combination, once every field of the capacity check is present.
+- A missing field is listed before a refusal. The other criteria are assessed in both cases.
+- A present but invalid value raises `RangeError`, whichever criterion uses it.
 
 ### Input types and rating providers
 
@@ -148,10 +149,11 @@ all pass and null otherwise. `ib` is null until the loads and their voltage are 
 | Circuit | id, loads, cable, device (B/C/D curve, inA, breakingA, letThroughA2s), optional rcd (type, deltaA) |
 | Cable | material, insulation, method, mm2, cpcMm2, lengthM, grouping, ambientC, operatingC and drop |
 | Rules | ratings, demand keyed by ID, maxDropPercent, cmin and optional board limits |
-| Ratings | source string, factors(cable, balanced) returning it, ca, cg and optional cs, and optional soilMethods |
+| Ratings | source string, factors(cable, balanced) returning RatingFactors, and optional soilMethods |
+| RatingFactors | it (table current), ca, cg and optional cs (correction factors) |
 | RatedCable | Cable fields a rating may depend on: material, insulation, method, mm2, grouping, ambientC, soilResistivity |
 | Device, Size, Draft, Offer, Choice, Trial | Inputs and results of chooseCircuit |
-| Declared, Assessment, Missing, Criterion | Inputs and results of assessCircuit |
+| Declared, Assessment, Missing, Refused, Criterion | Inputs and results of assessCircuit |
 | CircuitRow | Result of checkCircuit |
 | iec, eit | Built-in Ratings objects for the tables below |
 
@@ -307,6 +309,8 @@ console.log(result.rows[0].ib, result.phaseA.L1, result.totalVA, result.pass);
 search and select 4 mm² at the energy of [the iC60N example after G53][heat]. [Circuit C7 of G69][sizing] needs 95 mm² by method F.
 Neither is in the rating table, so the test expects a refusal.
 [Assessment tests](https://github.com/aich-live/aich-elec/blob/main/test/assess.test.js) remove every field in turn.
+[The acceptance script](https://github.com/aich-live/aich-elec/blob/main/bench/acceptance.mjs) sizes 87 synthetic circuits, and
+[the comparison script](https://github.com/aich-live/aich-elec/blob/main/bench/random.mjs) checks random circuits against an earlier build.
 [Four executable examples](https://github.com/aich-live/aich-elec/blob/main/test/examples.mjs) compare stdout exactly.
 <!-- #endregion validation -->
 

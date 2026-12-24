@@ -49,11 +49,14 @@ export interface Circuit {
 export type RatedCable = Pick<Cable, "material" | "insulation" | "method" | "mm2" | "grouping" | "ambientC"
   | "soilResistivity">;
 
+export interface RatingFactors { it: number; ca: number; cg: number; cs?: number }
+
 export interface Ratings {
   source: string;
   /** Methods whose rating needs soilResistivity. */
   soilMethods?: readonly string[];
-  factors(cable: RatedCable, balanced: boolean): { it: number; ca: number; cg: number; cs?: number };
+  /** Raises a RangeError for a combination the provider has no value for. */
+  factors(cable: RatedCable, balanced: boolean): RatingFactors;
 }
 
 export interface Rules {

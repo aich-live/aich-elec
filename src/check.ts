@@ -16,7 +16,8 @@ export function checkCircuit(s: Supply, c: Circuit, rules: Rules) {
   const drop = dropRow(s, c, rules, phase);
   const va = positive(ib * voltages(s, phase).voltage, "va");
   const design = { clause: "IEC 60364-1 311", phase, factor: rules.demand[c.id]!, ib, va };
-  const capacity = capacityRow(c, rules, phase, ib);
+  const { source } = rules.ratings;
+  const capacity = capacityRow(c, source, rules.ratings.factors(c.cable, phase === "ABC"), ib);
   const fault = faultRow(s, c, rules);
   const thermal = thermalRow(c);
   const breaking = breakingRow(s, c);

@@ -115,8 +115,47 @@ test("TT without a residual current device fails, as in checkCircuit", () => {
   assert.equal(fault.volts, null);
 });
 
-test("an unsupported rating is a refusal and not a missing field", () => {
-  const { input } = complete[0];
-  const { supply, circuit, rules } = change(input, ["circuit", "cable", "ambientC"], 31);
-  assert.throws(() => assessCircuit(supply, circuit, rules), /Unsupported IEC rating/);
+test("an unsupported rating refuses the capacity criterion and leaves every other row", () => {
+  let refused = 0;
+  for (const { input, row } of complete) {
+    for (const [field, value] of [["ambientC", 31], ["grouping", 10], ["method", "F"], ["mm2", 3]]) {
+      const changed = change(input, ["circuit", "cable", field], value);
+      const { supply, circuit, rules } = changed;
+      const result = run(changed);
+      let message;
+      assert.throws(() => checkCircuit(supply, circuit, rules), error => {
+        message = error.message;
+        return error instanceof RangeError;
+      });
+      assert.deepEqual(result.capacity, { refused: message });
+      assert.match(message, /^Unsupported IEC rating/);
+      for (const name of field === "mm2" ? ["breaking"] : criteria.slice(1)) {
+        assert.equal(JSON.stringify(result[name]), JSON.stringify(row[name]), field + name);
+      }
+      assert.equal(result.pass, criteria.slice(1).some(name => result[name].pass === false) ? false : null);
+      assert.deepEqual([result.ib, result.warnings], [row.ib, []]);
+      refused++;
+    }
+  }
+  assert.equal(refused, 4 * complete.length);
+});
+
+test("a missing field comes before a refusal, and an invalid value is never one", () => {
+  const { input } = complete.find(item => item.input.circuit.cable.method === "D1");
+  const set = (field, value, from = input) => change(from, ["circuit", "cable", field], value);
+  const both = change(set("ambientC", 31), ["circuit", "device", "inA"], undefined);
+  assert.deepEqual(run(both).capacity, { missing: ["circuit.device.inA"] });
+  assert.match(run(set("soilResistivity", 9)).capacity.refused, /soilResistivity=9/);
+  for (const [field, value] of [["soilResistivity", -1], ["soilResistivity", NaN], ["method", 5], ["ambientC", NaN],
+    ["grouping", 1.5]]) {
+    assert.throws(() => run(set(field, value)), RangeError, field);
+    assert.throws(() => run(set("mm2", undefined, set(field, value))), RangeError, field);
+  }
+});
+
+test("a provider's own fault and an invalid factor are not refusals", () => {
+  const { input: { supply, circuit, rules } } = complete[0];
+  const using = factors => () => assessCircuit(supply, circuit, { ...rules, ratings: { source: "test", factors } });
+  assert.throws(using(() => { throw new TypeError("broken"); }), TypeError);
+  assert.throws(using(() => ({ it: NaN, ca: 1, cg: 1 })), RangeError);
 });
