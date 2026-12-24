@@ -202,7 +202,7 @@ does not change `pass`. Layouts with one are listed after those without.
 connects one string of a 210 mm module with 18.26 A to the 22.5 A input of its SDT-G2, and 1.25 × 18.26 is 22.8 A. If the
 maker states such a case, set `shortCircuitFactor: 1` on the inverter. It changes this check only.
 
-**String fuse.** Canadian Solar's manual for bifacial modules asks for a fuse above 1.25 × Isc × the larger of 1.175 and the
+**String fuse.** Canadian Solar's manual for bifacial modules suggests a fuse above 1.25 × Isc × the larger of 1.175 and the
 simulated gain. The library uses your `currentFactor`, so give at least 1.175 for such a module. The floor passes 1.5 × Isc
 above a factor of 1.2.
 
@@ -221,7 +221,8 @@ operator can also require one. Those are not checked.
 4.6 kVA, 20 A, in total. So `otherSourcesA` counts on the inverter's phase. Beside a three-phase inverter, name the phase in
 `otherSourcesPhase`. Without it the verdict is null. Taking the largest difference over load, inverter and other sources, each on or
 off, is derived here. `withInverterA` and `withoutInverterA` split the result. If only the second is above the limit, the load
-or the other sources break it and the inverter is not the cause. The limit belongs to the network operator and is an input.
+or the other sources break it and the inverter is not the cause. A three-phase inverter without
+one-phase sources makes no difference, so the result is 0 and an unequal load is not judged. The limit belongs to the network operator and is an input.
 
 **Connection upstream of the board.** The `board` check assumes that the inverter feeds the busbar. The [IET][iet] also shows an
 extra device directly upstream of the board with the inverter connected before it. The busbar then carries at most the
