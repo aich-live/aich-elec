@@ -164,9 +164,13 @@ written for the United Kingdom, so it is too low for a colder site. The library 
 `stringRange` returns `fits: false` when no number of modules is within every limit. `min` is then above `max`, or not even
 one module is below the voltage limits.
 
-`stringLayouts` returns `{ layouts, removedBy }`. If `layouts` is empty, `removedBy` names the limit that removed the last one.
-The limits are applied in the order `voltage`, `system`, `windowHigh`, `windowLow`, `reverse` and `shortCircuit`, so an earlier
-limit may have removed other layouts. `shortCircuit` can point to the factor below, and `reverse` to string fuses.
+`stringLayouts` returns `{ layouts, removedBy }`. When `layouts` is empty, first compare the number of modules with `max` from
+`stringRange`, or `maxByVoltage` if that is null. One string holds no more than that, so a larger number needs more strings or trackers.
+`removedBy` may then name `reverse` or `shortCircuit`, the limits of parallel strings.
+
+`removedBy` names one limit. The limits are added in the order `voltage`, `system`, `windowHigh`, `windowLow`, `reverse` and
+`shortCircuit`, and it is the first one that leaves no layout. Others may block too, so call again after a change. For
+`shortCircuit` see the factor below. For `reverse`, string fuses may help, and the list has none.
 
 ## Refused input
 
@@ -188,7 +192,7 @@ limit may have removed other layouts. `shortCircuit` can point to the factor bel
 | `reverse` | (P − 1) × 1.25 × current factor × Isc, or the fuse, ≤ series fuse rating | [DTI 2006 2.1.10][dti] |
 | `fuse` | 1.5 × Isc < In < 2.4 × Isc, and In > 1.25 × current factor × Isc | IEC 60364-7-712:2017, [quoted by Schneider][safety], and [Canadian Solar v1.8][csi] |
 | `capacity` | Rating ≥ 1.25 × current factor × Isc, the reverse current without a fuse, or the fuse | DTI 2006 2.1.2, 2.1.5 and 2.1.10 |
-| `drop` | Both conductors at operating temperature, at Impp, against N × Vmpp at 25 °C | DTI 2006 2.1.4.1 recommends below 3% |
+| `drop` | Both conductors at operating temperature, at current factor × Impp, against N × Vmpp at 25 °C | DTI 2006 2.1.4.1 recommends below 3% |
 | `rise` | Drop of the inverter circuit with the current reversed, unity power factor | DTI 2006 2.3.1 recommends at most 1% |
 | `board` | Incoming device + all sources ≤ board rating | BS 7671 551.7.2, [quoted by the IET][iet] |
 | `incomer` | All sources ≤ incoming device, for the hours without load | Derived here, not taken from a document: the same device carries the export |
@@ -216,10 +220,14 @@ so AC and unknown names have `pass: null` there. Without an RCD the check passes
 supply: a photovoltaic circuit needs none as such ([IET][wm99], [SMA][smarcd] 2.3). A TT supply needs one, as SMA 2.1 states. Additional protection, fire protection and rules of the
 operator can also require one. Those are not checked.
 
+If the breaker does not disconnect in time on a TN supply, SMA names an RCD as the remedy. The loop check here judges the breaker
+alone, so adding an `rcd` does not turn its failure into a pass.
+
 **Phase balance.** [Schneider][quality] recommends spreading one-phase inverters evenly over the phases and gives no method.
 [SMA's leaflet on VDE-AR-N 4105][sma4105] (German, 2012) adds up the uncoupled one-phase inverters of a phase and allows
 4.6 kVA, 20 A, in total. So `otherSourcesA` counts on the inverter's phase. Beside a three-phase inverter, name the phase in
-`otherSourcesPhase`. Without it the verdict is null. Taking the largest difference over load, inverter and other sources, each on or
+`otherSourcesPhase`. Without it the verdict is null. Give `"ABC"` for a balanced source. It adds nothing to the difference, and
+`board` and `incomer` still count it. Taking the largest difference over load, inverter and other sources, each on or
 off, is derived here. `withInverterA` and `withoutInverterA` split the result. If only the second is above the limit, the load
 or the other sources break it and the inverter is not the cause. A three-phase inverter without
 one-phase sources makes no difference, so the result is 0 and an unequal load is not judged. The limit belongs to the network operator and is an input.
@@ -239,6 +247,10 @@ document quotes them. Current factors for bifacial modules, derating of cables o
 Fuse voltage rating, DC isolators, surge protection, insulation, main DC cables after a combiner, start voltage,
 strings per terminal, largest array power, export limiters, earthing of frames and the inverter's own share of the fault current. Add that share
 to `prospectiveA` yourself.
+
+An RCD on a circuit with generation must be bidirectional and switch all live conductors, including the neutral
+([IET Wiring Matters 99][wm99]). Neither is checked. Compact RCBOs are typically
+unidirectional.
 
 A maker can have more rules than the data sheet shows. For its SMT series [GoodWe][goodwe] asks for less than 120 V between the
 trackers of one inverter. Such rules are not checked, so read the maker's string design note.

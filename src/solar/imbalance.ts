@@ -20,13 +20,12 @@ function largest(loads: readonly number[][], inverter: readonly number[], others
   return Math.max(...spreads);
 }
 
-function otherPhase(c: SourceCircuit, board: SourceBoard): Phase | null {
+function otherPhase(s: Supply, c: SourceCircuit, board: SourceBoard): Phase | null {
   const declared = board.otherSourcesPhase;
   if (declared === undefined) return c.phase === "ABC" ? null : c.phase;
-  if (![...phases, "ABC"].includes(declared) || (c.phase !== "ABC" && declared !== c.phase)) {
-    throw new RangeError("otherSourcesPhase: expected the inverter's phase, or any phase beside a three-phase inverter");
-  }
-  return declared;
+  const balanced = declared === "ABC" && s.phases === 3;
+  if (balanced || declared === c.phase || (c.phase === "ABC" && phases.some(p => p === declared))) return declared;
+  throw new RangeError("otherSourcesPhase: expected the inverter's phase, ABC, or any phase beside a three-phase inverter");
 }
 
 export function imbalance(s: Supply, c: SourceCircuit, board: SourceBoard): Imbalance {
@@ -34,7 +33,7 @@ export function imbalance(s: Supply, c: SourceCircuit, board: SourceBoard): Imba
   const limit = board.maxImbalanceA === undefined ? null : nonnegative(board.maxImbalanceA, "maxImbalanceA");
   const row = { clause, limit, withInverterA: null, withoutInverterA: null };
   const others = nonnegative(board.otherSourcesA, "otherSourcesA");
-  const at = otherPhase(c, board);
+  const at = otherPhase(s, c, board);
   if (s.phases === 1) return { ...row, value: 0, pass: true };
   if (others > 0 && at === null) return { ...row, value: null, pass: null };
   const inverterA = on(c.phase, c.inverter.acMaxA);

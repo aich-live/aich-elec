@@ -182,6 +182,11 @@ test("array: voltage drop of both conductors at the operating temperature", () =
   // At 90 °C: 0.45 × (1 + 0.00393 × 70) = 0.45 × 1.2751 = 0.573795%.
   assert.ok(Math.abs(drop({ conductorC: 90 }).value - 0.573795) < 1e-12);
   assert.equal(array([string], inverter, { maxDropPercent: 1 }).strings[0].drop.pass, null);
+  // A current factor of 1.2 raises the current to 10.8 A: 0.2 × 10.8 = 2.16 V, 0.54%.
+  const bifacial = array([{ ...string, module: { ...module, currentFactor: 1.2 },
+    cable: { ohmKm20: 5, lengthM: 20, conductorC: 20 } }], inverter, { maxDropPercent: 0.5 }).strings[0].drop;
+  assert.ok(Math.abs(bifacial.value - 0.54) < 1e-12);
+  assert.equal(bifacial.pass, false);
 });
 
 test("array: a whole array passes only when nothing is missing", () => {

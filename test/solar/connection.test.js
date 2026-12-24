@@ -136,6 +136,20 @@ test("imbalance: sources of one phase beside a three-phase inverter", () => {
   assert.equal(other("L1").imbalance.value, 21);
 });
 
+test("imbalance: a balanced source beside a one-phase inverter adds nothing to the difference", () => {
+  // 16 A on L1 and 16 A on every phase: 32, 16, 16, a difference of 16. The busbar of L1 carries 63 + 32 = 95 A.
+  const row = (changes, s = { phases: 3 }) => connect({}, {
+    incomerA: 63, otherSourcesA: 16, otherSourcesPhase: "ABC", phaseA: { L1: 0, L2: 0, L3: 0 }, maxImbalanceA: 20, ...changes,
+  }, s);
+  const { imbalance, board: busbar, incomer } = row({});
+  assert.deepEqual([imbalance.value, imbalance.pass, imbalance.withInverterA, imbalance.withoutInverterA], [16, true, 16, 0]);
+  assert.deepEqual([busbar.value, incomer.value], [95, 32]);
+  assert.deepEqual([row({ ratedA: 94 }).board.pass, row({ incomerA: 31 }).incomer.pass], [false, false]);
+  // Without the loads the inverter alone is 16.
+  assert.deepEqual([row({ phaseA: undefined }).imbalance.value, row({ phaseA: undefined }).imbalance.pass], [16, null]);
+  assert.throws(() => row({}, { phases: 1 }), /otherSourcesPhase/);
+});
+
 test("imbalance: a load that breaks the limit alone is not the inverter's fault", () => {
   // Loads 40, 5, 5: spread 35. With 16 A on L1: 24, 5, 5, spread 19. The inverter alone: 16.
   const { value, pass, withInverterA, withoutInverterA } =

@@ -115,9 +115,10 @@ export interface SourceBoard {
   ratedA: number;
   // Rated current of the overcurrent device that protects the board (In).
   incomerA: number;
-  // Rated output of the other sources on the inverter's phase. Zero when there are none.
+  // Rated output of the other sources in amperes per phase, on the inverter's phase. Zero when there are none.
   otherSourcesA: number;
-  // Phase of those sources beside a three-phase inverter, "ABC" if they are balanced.
+  // Phase of those sources: "ABC" if they are balanced on a three-phase supply. Left out, the phase of a one-phase
+  // inverter. Beside a three-phase inverter it is needed.
   otherSourcesPhase?: Phase;
   // Demand on each phase without the source, such as phaseA from checkBoard.
   phaseA?: Readonly<Record<"L1" | "L2" | "L3", number>>;

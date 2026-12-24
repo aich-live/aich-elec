@@ -67,7 +67,7 @@ function drop(s: PvString, count: number, maxPercent: number | undefined): Check
   if (!(conductorC >= 20 && conductorC <= 250)) throw new RangeError(`string ${s.id}: conductorC`);
   const ohmKm = positive(ohmKm20, `string ${s.id}: ohmKm20`) * (1 + copperPerC * (conductorC - 20));
   const ohm = 2 * ohmKm * nonnegative(lengthM, `string ${s.id}: lengthM`) / 1000;
-  return atMost(clauses.drop, 100 * ohm * s.module.impA / (count * s.module.vmpV), limit);
+  return atMost(clauses.drop, 100 * ohm * inputCurrent(s.module, 1) / (count * s.module.vmpV), limit);
 }
 
 function group(strings: readonly PvString[]) {

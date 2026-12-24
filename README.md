@@ -234,7 +234,7 @@ Reverse current is compared with the printed module rating, without the 1.35 all
 The `incomer` check, all sources against the incoming device, is derived here and not taken from a document.
 So is the method of `imbalance`, the largest difference between phases with load, inverter and other sources each on or off.
 `withInverterA` and `withoutInverterA` show whether the inverter causes it. Beside a three-phase inverter, other one-phase
-sources need `otherSourcesPhase`, or the result is null. Without an `rcd` the RCD check fails on TT, and on TN if the breaker is too slow.
+sources need `otherSourcesPhase`, or the result is null. `"ABC"` stands for a balanced source. Without an `rcd` the RCD check fails on TT, and on TN if the breaker is too slow.
 
 Most sheets give no Vmpp coefficient, and the window check then stays null. Since Pmp = Vmp × Imp, β(Vmp) = γ(Pmax) − α(Imp).
 `vmpCoefficient` uses the printed α(Isc) instead, which is strict while Imp rises no faster than Isc. That held for all 381
