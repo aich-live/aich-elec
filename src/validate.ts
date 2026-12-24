@@ -33,20 +33,35 @@ function guard(mode: Mode) {
   };
 }
 type Guard = ReturnType<typeof guard>;
+const guards = { complete: guard("complete"), declared: guard("declared") };
+const phaseNames = ["L1", "L2", "L3", "ABC"];
+const curves = Object.keys(magnetic);
+const materials = ["Cu", "Al"];
+const insulations = ["PVC", "XLPE"];
 
 function phases(s: Part<Supply>, loads: Part<Circuit["loads"]>, check: Guard): void {
   const name = "Invalid or mixed circuit phases";
-  check.one(s?.phases, [1, 3], name);
-  const declared = (loads ?? []).map(load => load?.phase);
-  for (const phase of declared) check.one(phase, ["L1", "L2", "L3", "ABC"], name);
-  const known = new Set(declared.filter(phase => phase !== undefined));
-  if (known.size > 1 || (s?.phases === 1 && [...known].some(phase => phase !== "L1"))) {
-    throw new RangeError(name);
+  const supplied = s?.phases;
+  if (!check.skip(supplied) && supplied !== 1 && supplied !== 3) throw new RangeError(name);
+  let known: string | undefined;
+  if (loads) {
+    for (const item of loads) {
+      const phase = item?.phase;
+      check.one(phase, phaseNames, name);
+      if (phase === undefined) continue;
+      if ((known !== undefined && phase !== known) || (supplied === 1 && phase !== "L1")) {
+        throw new RangeError(name);
+      }
+      known = phase;
+    }
   }
 }
 
 function supply(s: Part<Supply>, check: Guard): void {
-  check.one(s?.system, ["TN-S", "TN-C-S", "TT"], "system");
+  const system = s?.system;
+  if (!check.skip(system) && system !== "TN-S" && system !== "TN-C-S" && system !== "TT") {
+    throw new RangeError("system");
+  }
   check.positive(s?.u0, "u0");
   check.positive(s?.lineVoltage, "lineVoltage");
   if (s?.system !== "TT") check.positive(s?.ze, "ze");
@@ -64,12 +79,12 @@ function protection(c: Declared<Circuit>, check: Guard): void {
   check.positive(c.device?.inA, "inA");
   check.positive(c.device?.breakingA, "breakingA");
   check.positive(c.device?.letThroughA2s, "letThroughA2s");
-  check.one(c.device?.curve, Object.keys(magnetic), "curve");
+  check.one(c.device?.curve, curves, "curve");
 }
 
 function cable(c: Part<Circuit["cable"]>, check: Guard): void {
-  check.one(c?.material, ["Cu", "Al"], "Unsupported conductor");
-  check.one(c?.insulation, ["PVC", "XLPE"], "Unsupported conductor");
+  check.one(c?.material, materials, "Unsupported conductor");
+  check.one(c?.insulation, insulations, "Unsupported conductor");
   check.positive(c?.mm2, "mm2", 300);
   check.positive(c?.cpcMm2, "cpcMm2", 300);
   check.positive(c?.lengthM, "lengthM");
@@ -117,7 +132,7 @@ function limits(id: string | undefined, rules: Part<Rules>, check: Guard): void 
 }
 
 export function validate(s: Part<Supply>, c: Part<Circuit>, rules: Part<Rules>, mode: Mode): void {
-  const check = guard(mode);
+  const check = guards[mode];
   const circuit = c ?? {};
   const { id, loads } = circuit;
   if (!check.skip(id) && (typeof id !== "string" || !id.trim())) throw new RangeError("Missing circuit id");
