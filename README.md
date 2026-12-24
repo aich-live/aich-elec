@@ -9,7 +9,7 @@ Calculate load current, cable capacity, voltage drop and protection checks for r
 
 **[Live demo](https://elec.aich.live)** · [Guide](https://elec.aich.live/guide) · [Examples](https://elec.aich.live/examples) · [API](https://elec.aich.live/api) · [Validation](https://elec.aich.live/validation)
 
-**Speed:** 97,009 twelve-circuit boards per second in Node.js (version 0.1.0). [Conditions and more figures](#performance)
+**Speed:** 73,182 twelve-circuit boards per second in Node.js. [Conditions and more figures](#performance)
 
 ## Why use it
 <!-- #region why -->
@@ -25,11 +25,11 @@ You supply the route, loads, limits, device data and offered sizes. The library 
 
 ## Performance
 <!-- #region performance -->
-Median throughput of version 0.1.0 for the default dwelling on Intel Xeon Platinum 8255C at 2.50 GHz (Linux x64) with Node.js v22.23.3, excluding setup and drawing.
+Median throughput of version 0.2.0 over three runs for the default dwelling on Intel Xeon Platinum 8255C at 2.50 GHz (Linux x64) with Node.js v22.23.3, excluding setup and drawing.
 
 | Calculation | Result |
 | --- | --- |
-| 12 circuits per board | 97,009 boards/s |
+| 12 circuits per board | 73,182 boards/s |
 | [G31/G32 drops][drop], [F11 touch voltage][tt], [G53 withstand][heat] | 4 of 4 agree |
 <!-- #endregion performance -->
 
