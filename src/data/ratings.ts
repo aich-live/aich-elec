@@ -59,6 +59,7 @@ export const iec: Ratings = {
     + "B.52.18 and B.52.19 tabulate buried grouping factors at 0.7 m depth and 2.5 K·m/W; "
     + "BS 7671 4D4A; ABB vol. 2 Table 12",
   soilMethods: buriedMethods,
+  groupings: Object.keys(bunched).map(Number),
   factors(c, balanced) {
     const xlpe = Number(c.insulation === "XLPE");
     const rows = c.material === "Cu" ? cu : al;
@@ -98,6 +99,7 @@ const conduit: Record<number, readonly number[]> = {
 
 export const eit: Ratings = {
   source: "EIT 2001-56 Table 5-20 (partial)",
+  groupings: [1],
   factors(c, balanced) {
     if (!Object.hasOwn(offsets, c.method)) {
       throw refusal("Unverified EIT rating", c, balanced);

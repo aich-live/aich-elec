@@ -16,10 +16,11 @@ function needs({ supply, circuit }) {
   const voltage = balanced ? "supply.lineVoltage" : "supply.u0";
   const reactive = "xOhmKm" in circuit.cable.drop;
   const buried = circuit.cable.method.startsWith("D");
+  const phases = circuit.loads[0].phase === "L1" ? [] : ["supply.phases"];
   return {
-    capacity: [...loads, voltage, "circuit.device.inA", ...metal, ...cable(["method", "grouping", "ambientC"]),
+    capacity: [...phases, ...loads, voltage, "circuit.device.inA", ...metal, ...cable(["method", "grouping", "ambientC"]),
       ...(buried ? cable(["soilResistivity"]) : []), "rules.ratings"],
-    drop: [...loads, voltage, ...cable(["lengthM"]), "rules.maxDropPercent",
+    drop: [...phases, ...loads, voltage, ...cable(["lengthM"]), "rules.maxDropPercent",
       ...(reactive ? ["circuit.loads.1.pf", ...metal, ...cable(["operatingC", "drop.xOhmKm"])]
         : cable(["drop.mvPerAmpM"]))],
     fault: supply.system === "TT" ? ["supply.system", "supply.ra", "circuit.rcd.deltaA"]
@@ -98,6 +99,8 @@ test("an invalid value is refused even where its criterion lacks another field",
     [{ phases: 1 }, { loads: [{ phase: "L2" }] }, {}], [{}, { loads: [{ phase: "L1" }, { phase: "L2" }] }, {}],
     [{}, { cable: { ambientC: 40, operatingC: 30 } }, {}], [{}, { id: "a" }, { demand: { a: 2 } }],
     [{}, { rcd: { type: " " } }, {}], [{}, { cable: { drop: { xOhmKm: 0, mvPerAmpM: 1 } } }, {}],
+    [null, {}, {}], [{}, { loads: null }, {}], [{}, { loads: {} }, {}], [{}, { loads: [undefined] }, {}],
+    [{}, { loads: [null] }, {}], [{}, { loads: "ab" }, {}],
   ]) assert.throws(() => assessCircuit(s, c, r), RangeError, JSON.stringify([s, c, r]));
 });
 
@@ -107,6 +110,20 @@ test("an empty declaration lists what can be named before the choices it depends
   assert.deepEqual(result.drop, { missing: ["circuit.loads", "circuit.cable.lengthM", "circuit.cable.drop",
     "rules.maxDropPercent"] });
   assert.deepEqual([result.ib, result.pass, result.warnings], [null, null, []]);
+});
+
+test("a phase that only a three-phase supply has never passes without the supply's phases", () => {
+  let changed = 0;
+  for (const { input } of complete) {
+    const { phase } = input.circuit.loads[0];
+    const { phases: _, ...supply } = input.supply;
+    const result = assessCircuit(supply, input.circuit, input.rules);
+    if (phase === "L1") continue;
+    assert.notEqual(result.pass, true);
+    assert.deepEqual([result.capacity, result.ib], [{ missing: ["supply.phases"] }, null]);
+    changed++;
+  }
+  assert.ok(changed > 40);
 });
 
 test("TT without a residual current device fails, as in checkCircuit", () => {

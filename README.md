@@ -19,6 +19,7 @@ Calculate load current, cable capacity, voltage drop and protection checks for r
 - See overload, TN loop or TT touch voltage, thermal withstand and breaking checks separately.
 - Choose the smallest passing pair from the devices and cable sizes you offer.
 - Assess each criterion of a partly declared circuit and list the fields it still needs.
+- Find the longest run and the highest source impedance and let-through energy a size holds for.
 
 You supply the route, loads, limits, device data and offered sizes. The library has no defaults for them.
 <!-- #endregion why -->
@@ -38,7 +39,7 @@ Median throughput of version 0.2.0 over three runs for the default dwelling on I
 Use ES modules with Node.js 22 or later.
 
 ```
-npm install https://github.com/aich-live/aich-elec/releases/download/v0.1.0/aich-elec-0.1.0.tgz
+npm install https://github.com/aich-live/aich-elec/releases/download/v0.2.0/aich-elec-0.2.0.tgz
 ```
 <!-- #endregion install -->
 
@@ -107,8 +108,9 @@ Circuit errors propagate. Empty schedules, duplicate IDs, invalid limits and ove
 | draft | A circuit without `device`, and a cable without `mm2`, `cpcMm2` and `drop` |
 | offer | `devices` as in Circuit, and `sizes` with `mm2`, `cpcMm2` and `drop` |
 
-Devices are tried by `inA`, then sizes by `mm2`. The first pair that passes `checkCircuit` is returned.
-Devices of equal rating keep the order of the offer. The result has one of three `status` values.
+Device ratings are tried in ascending order. For each rating the search takes the smallest size, by `mm2` and then
+`cpcMm2`, that passes `checkCircuit` with any device of that rating. The order of the offer only breaks a tie. The result
+has one of three `status` values.
 
 | status | Other fields |
 | --- | --- |
@@ -116,10 +118,10 @@ Devices of equal rating keep the order of the offer. The result has one of three
 | `above devices` | `ib` and `largestA`. Divide the load between circuits or offer a larger device |
 | `no size` | `ib`, every trial in `trials`, and `unrated` |
 
-A trial has `inA`, `mm2` and the criteria it `failed`. `smaller` is the trial of the next smaller rated size
-with the same device, or null if none is offered. `unrated` lists offered sizes that the rating provider
+A trial has `inA`, `curve`, `mm2`, `cpcMm2` and the criteria it `failed`. `smaller` is the trial of the next smaller rated
+size with the same device, or null if none is offered. `unrated` lists offered sizes that the rating provider
 refuses. They are never reported as failures. If no offered size is rated, the provider's `RangeError` is raised.
-Empty offers, repeated sizes or devices, and invalid values anywhere in the offer raise `RangeError`.
+Empty offers, repeated pairs of `mm2` and `cpcMm2`, repeated devices, and invalid values anywhere in the offer raise `RangeError`.
 
 ### assessCircuit
 
@@ -129,8 +131,9 @@ Any field may be absent. `capacity`, `drop`, `fault`, `thermal` and `breaking` a
 `checkCircuit` returns, or `{ missing }` with the paths that criterion needs, such as
 `circuit.cable.lengthM`, `supply.ze` or `rules.maxDropPercent`. `capacity` can also be `{ refused }` with the
 provider's reason: every field is present, but its table lacks the combination. `pass` is false if any criterion fails, true if
-all pass and null otherwise. `ib` is null until the loads and their voltage are declared.
+all pass and null otherwise. `ib` is null until the loads, their phase and their voltage are declared.
 
+- A load on L2, L3 or ABC needs `supply.phases`, because a single-phase supply has only L1.
 - A load needs watts or amps. The path of an absent value ends in `watts`. An empty load list counts as absent.
 - Fields that depend on an undeclared choice are not listed before it. The earthing system decides between `ze`
   and `ra`, the drop method between a coefficient and reactance, and the load phase between `u0` and `lineVoltage`.
@@ -138,6 +141,39 @@ all pass and null otherwise. `ib` is null until the loads and their voltage are 
 - TT without `rcd` fails, as in `checkCircuit`.
 - A missing field is listed before a refusal. The other criteria are assessed in both cases.
 - A present but invalid value raises `RangeError`, whichever criterion uses it.
+
+### circuitLimits
+
+    circuitLimits(s: OpenSupply, draft: OpenDraft, size: Size, device: OpenDevice, rules: OpenRules)
+
+Turns the checks round for one device and size: up to which values the pair holds. The run, `ze`, `ra`,
+`prospectiveA`, `breakingA`, `letThroughA2s` and the demand factor may be absent.
+
+| Field | Meaning |
+| --- | --- |
+| `ib` | Design current of the declared loads |
+| `capacity` | The row of `checkCircuit` at the declared method, temperature and grouping, or `{ refused }` |
+| `grouping` | Greatest tabulated number of grouped circuits with enough capacity |
+| `lengthM` | Longest run for the voltage drop and, if `ze` is declared, for the loop with that `ze` |
+| `ze` | On TN, a pair: the greatest source impedance `ohm` for a run of `lengthM` |
+| `ra` | On TT, greatest electrode resistance for the declared residual current |
+| `letThroughA2s` | Greatest energy that the line and the protective conductor withstand |
+| `warnings` | Warnings of `checkCircuit` at the declared grouping or at the greatest one |
+
+- Each limit is the greatest double whose row in `checkCircuit` passes. The next one fails.
+- `ze.ohm` holds for `ze.lengthM`, which is the declared run, or the longest one if none is declared. Cable and source share
+  the loop, so at a longer run `ze.ohm` is too high. With a declared run, do not combine it with the longest run in
+  `lengthM`: call again with the new run.
+- The other limits hold together with that pair, as long as the declared run is not above `lengthM`.
+- A load in amperes may leave out `pf`. With `xOhmKm` its voltage drop is then taken at the worst angle, current times
+  impedance, so the run is never too long. A load in watts needs `pf`, because its current depends on it.
+- A limit is null if no value passes, or if it does not apply to the earthing system. At the longest run for its voltage
+  drop a D device can leave no `ze`. Declare a shorter run to share the loop between the cable and the source.
+- `capacity` decides first. If it fails or is refused, the other limits do not make the pair usable.
+- The limits hold for the declared loads. A larger load shortens the run. To cover every load that the device is meant to
+  carry, give its rating in amperes and leave out `pf`. With `pf: 1` a load at another angle can lower the longest run by
+  0.2 % at 16 mm² and 3 % at 70 mm².
+- The breaking capacity needs no search: it must be at least the prospective current.
 
 ### Input types and rating providers
 
@@ -149,18 +185,20 @@ all pass and null otherwise. `ib` is null until the loads and their voltage are 
 | Circuit | id, loads, cable, device (B/C/D curve, inA, breakingA, letThroughA2s), optional rcd (type, deltaA) |
 | Cable | material, insulation, method, mm2, cpcMm2, lengthM, grouping, ambientC, operatingC and drop |
 | Rules | ratings, demand keyed by ID, maxDropPercent, cmin and optional board limits |
-| Ratings | source string, factors(cable, balanced) returning RatingFactors, and optional soilMethods |
+| Ratings | source string, factors(cable, balanced) returning RatingFactors, and optional soilMethods and groupings |
 | RatingFactors | it (table current), ca, cg and optional cs (correction factors) |
 | RatedCable | Cable fields a rating may depend on: material, insulation, method, mm2, grouping, ambientC, soilResistivity |
 | Device, Size, Draft, Offer, Choice, Trial | Inputs and results of chooseCircuit |
 | Declared, Assessment, Missing, Refused, Criterion | Inputs and results of assessCircuit |
+| OpenSupply, OpenDraft, OpenDevice, OpenRules, Limits | Inputs and results of circuitLimits |
 | CircuitRow | Result of checkCircuit |
 | iec, eit | Built-in Ratings objects for the tables below |
 
 Use one drop field, `mvPerAmpM` or `xOhmKm`. Set `soilResistivity` for buried cables and
 optional `ci` for extra derating. The balanced flag selects three loaded conductors instead of two.
 Both providers reject missing table entries with `RangeError`. `soilMethods` names the methods that need
-`soilResistivity`, so `assessCircuit` can list it as missing.
+`soilResistivity`, so `assessCircuit` can list it as missing. `groupings` lists the numbers of circuits in its tables, which
+`circuitLimits` searches. Without it only the declared grouping is tried.
 
 ### Solar
 
@@ -258,8 +296,9 @@ as inputs. Yield, clipping, batteries, array size, price and equipment data are 
   with `group1-single`, `group1-multi`, `group2-single` or `group2-multi` for single-core
   or multicore Cu PVC in conduit at 40 °C. One circuit with two or three loaded
   conductors is supported from 1 through 70 mm² in the catalogue series.
-  [Group 1][groups] covers conduit surrounded by thermal insulation in walls or ceilings.
-  Group 2 covers conduit on a wall or embedded in masonry without thermal insulation.
+  [Table 5-47, pages A44 and A45][groups] defines the groups. Group 1 is conduit in a thermally insulated wall or ceiling with a
+  thermal conductance of at least 10 W/m²·K. Group 2 is conduit in or on a concrete wall whose inner skin has a
+  thermal resistivity of at most 2 K·m/W.
   Other EIT values are unverified and omitted. Only the capacity data change.
   Protection and voltage criteria remain IEC. Custom ratings implement the exported
   `Ratings` interface with a source and a factors function.
@@ -348,14 +387,16 @@ console.log(result.rows[0].ib, result.phaseA.L1, result.totalVA, result.pass);
 ## Validation
 <!-- #region validation -->
 [Calculation tests](https://github.com/aich-live/aich-elec/blob/main/test/check.test.js) compare individual drops with
-[Schneider G31 and G32][drop], TT sensitivity with [F11][tt] and thermal energy with
-[the iC60N example after G53][heat].
+[Schneider G31 and G32][drop], TT sensitivity with [F11][tt] and cable withstand with
+[the 4 mm² XLPE value of G53][heat], 327,184 A²s.
 [Rating tests](https://github.com/aich-live/aich-elec/blob/main/test/ratings.test.js) cover table selection, corrections and refusals.
 [Lighting tests](https://github.com/aich-live/aich-elec/blob/main/test/readme.test.js) check rounding.
 [Choice tests](https://github.com/aich-live/aich-elec/blob/main/test/choose.test.js) compare each result with an exhaustive
-search and select 4 mm² at the energy of [the iC60N example after G53][heat]. [Circuit C7 of G69][sizing] needs 95 mm² by method F.
+search and select 4 mm² for a let-through energy equal to [its withstand in G53][heat]. [Circuit C7 of G69][sizing] needs 95 mm² by method F.
 Neither is in the rating table, so the test expects a refusal.
 [Assessment tests](https://github.com/aich-live/aich-elec/blob/main/test/assess.test.js) remove every field in turn.
+[Limit tests](https://github.com/aich-live/aich-elec/blob/main/test/limits.test.js) put each limit and the next double into
+`checkCircuit` and compare five cases computed by hand.
 [The acceptance script](https://github.com/aich-live/aich-elec/blob/main/bench/acceptance.mjs) sizes 87 synthetic circuits, and
 [the comparison script](https://github.com/aich-live/aich-elec/blob/main/bench/random.mjs) checks random circuits against an earlier build.
 [Four executable examples](https://github.com/aich-live/aich-elec/blob/main/test/examples.mjs) compare stdout exactly.
@@ -418,7 +459,7 @@ The @stdlib square root dependency uses Apache-2.0.
 <!-- #region sources -->
 [ratings]: https://www.electrical-installation.org/enwiki/Recommended_simplified_approach_for_cable_sizing
 [air]: https://www.electrical-installation.org/enwiki/General_method_for_cable_sizing
-[groups]: https://www.diw.go.th/safety/wp-content/uploads/2021/07/electrical_systemV.63.pdf#page=141
+[groups]: https://www.poonsincable.co.th/wp-content/uploads/2020/01/YAZAKI.pdf#page=53
 [thai]: https://www.poonsincable.co.th/wp-content/uploads/2020/01/YAZAKI.pdf#page=33
 [abb]: https://library.e.abb.com/public/c874b174d67c4892b7d28f5b94aa48b9/B_ELSB_Cat_2022_01_MCBs.pdf#page=6
 [tn]: https://www.electrical-installation.org/enwiki/TN_system_-_Principle

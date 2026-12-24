@@ -55,6 +55,8 @@ export interface Ratings {
   source: string;
   /** Methods whose rating needs soilResistivity. */
   soilMethods?: readonly string[];
+  /** Numbers of grouped circuits its tables list, for a search. Some methods may refuse one of them. */
+  groupings?: readonly number[];
   /** Raises a RangeError for a combination the provider has no value for. */
   factors(cable: RatedCable, balanced: boolean): RatingFactors;
 }

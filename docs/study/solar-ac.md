@@ -10,7 +10,7 @@
 | RCD | Type B unless separated or declared unnecessary by the maker. TT needs one, TN only if the breaker is too slow | EIG, see [special circuits](special-circuits.md), and SMA RCD-TI-en-45 |
 | Voltage rise | At most 1% recommended between inverter and board | DTI 2006 section 2.3.1 |
 | Fault level | Add the inverter's short-circuit contribution, from its maker | EIG prosumer pages |
-| Phase balance | Single-phase inverters spread evenly over three phases | EIG *Impact of solar self-consumption* |
+| Phase balance | Single-phase inverters spread evenly over three phases | EIG *Power quality - impact of solar self-consumption* |
 
 ## Method
 

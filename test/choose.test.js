@@ -14,6 +14,8 @@ const wire = { material: "Cu", insulation: "PVC", method: "B1", lengthM: 20, gro
   operatingC: 70 };
 const draft = (watts, changes = {}, phase = "L1") => ({ id: "a", loads: [{ phase, watts, pf: 0.9 }],
   cable: { ...wire, ...changes } });
+const trial = ({ circuit: _, cable: { mm2, cpcMm2 }, device: { inA, curve }, ...row }) =>
+  ({ inA, curve, mm2, cpcMm2, failed: failures(row) });
 const failures = row => ["capacity", "drop", "fault", "thermal", "breaking"].filter(name => !row[name].pass);
 
 test("a choice passes, is the first pair that does, and the next smaller size fails", () => {
@@ -36,8 +38,7 @@ test("a choice passes, is the first pair that does, and the next smaller size fa
           assert.deepEqual(choice.row, checkCircuit(supply, choice.circuit, rules));
           const { mm2 } = choice.circuit.cable;
           const before = pairs.find(row => row.inA === first.inA && row.cable.mm2 === areas[areas.indexOf(mm2) - 1]);
-          assert.deepEqual(choice.smaller, before ? { inA: before.inA, mm2: before.cable.mm2,
-            failed: failures(before) } : null);
+          assert.deepEqual(choice.smaller, before ? trial(before) : null);
           if (before) assert.ok(choice.smaller.failed.length);
           seen[before ? "smaller" : "minimum"]++;
         }
@@ -65,11 +66,45 @@ test("a larger device is used when the smaller one fails on its own data", () =>
   const devices = [device(20), { ...device(16), breakingA: 3000 }];
   const choice = chooseCircuit(supply, draft(2300), { ...offer, devices }, rules);
   assert.equal(choice.circuit.device.inA, 20);
-  assert.deepEqual(choice.smaller, { inA: 20, mm2: 1.5, failed: ["capacity"] });
+  assert.deepEqual(choice.smaller, { inA: 20, curve: "B", mm2: 1.5, cpcMm2: 1.5, failed: ["capacity"] });
   const none = chooseCircuit(supply, draft(2300), { ...offer, devices: [devices[1]] }, rules);
   assert.equal(none.status, "no size");
   assert.equal(none.trials.length, areas.length);
   assert.ok(none.trials.every(trial => trial.failed.includes("breaking")));
+});
+
+test("devices of one rating share the search for the smallest size", () => {
+  // At 45 m the loop is too long for D16 below 6 mm². B16 holds from 4 mm².
+  const s = { ...supply, ze: 0.35 };
+  const input = { ...draft(1, { method: "C", lengthM: 45 }), loads: [{ phase: "L1", amps: 15, pf: 1 }] };
+  const curve = name => ({ ...device(16), curve: name });
+  const at = (...names) => chooseCircuit(s, input, { ...offer, devices: names.map(curve) }, { ...rules, maxDropPercent: 5 });
+  const alone = ["B", "D"].map(name => at(name).circuit.cable.mm2);
+  assert.ok(alone[0] < alone[1], alone.join());
+  for (const names of [["B", "D"], ["D", "B"]]) {
+    const { circuit, smaller } = at(...names);
+    assert.deepEqual([circuit.device.curve, circuit.cable.mm2], ["B", alone[0]]);
+    assert.deepEqual(smaller, at("B").smaller);
+  }
+  for (const names of [["B", "C"], ["C", "B"]]) {
+    const near = chooseCircuit(supply, draft(2300), { ...offer, devices: names.map(curve) }, rules);
+    assert.equal(near.circuit.device.curve, names[0]);
+  }
+});
+
+test("one line area can be offered with two protective conductors", () => {
+  const pair = (mm2, cpcMm2) => ({ mm2, cpcMm2, drop: { xOhmKm: 0.08 } });
+  const at = (letThroughA2s, sizes) => chooseCircuit(supply, draft(2300),
+    { devices: [{ ...device(16), letThroughA2s }], sizes }, rules);
+  const sizes = [pair(2.5, 2.5), pair(4, 1.5), pair(2.5, 1.5)];
+  // 1.5 mm² Cu PVC withstands 29,756 A²s and 2.5 mm² withstands 82,656 A²s.
+  const chosen = energy => [at(energy, sizes).circuit.cable.mm2, at(energy, sizes).circuit.cable.cpcMm2];
+  assert.deepEqual(chosen(29000), [2.5, 1.5]);
+  assert.deepEqual(chosen(30000), [2.5, 2.5]);
+  assert.deepEqual(at(30000, sizes).smaller, { inA: 16, curve: "B", mm2: 2.5, cpcMm2: 1.5, failed: ["thermal"] });
+  assert.deepEqual(at(90000, sizes).trials.map(({ mm2, cpcMm2 }) => [mm2, cpcMm2]), [[2.5, 1.5], [2.5, 2.5], [4, 1.5]]);
+  assert.throws(() => at(30000, [pair(4, 1.5), pair(4, 1.5)]), RangeError);
+  assert.deepEqual(at(29000, [...sizes, pair(3, 1.5), pair(3, 2.5)]).unrated, [3]);
 });
 
 test("a load above every device is not sized", () => {
@@ -85,11 +120,12 @@ test("unrated sizes are listed and never shown as failures", () => {
   assert.equal(choice.circuit.cable.mm2, 1.5);
 });
 
-test("Schneider Electrical Installation Guide G53 energy selects 4 mm² Cu XLPE", () => {
+test("the withstand of Schneider Electrical Installation Guide G53 selects 4 mm² Cu XLPE", () => {
   const at = letThroughA2s => chooseCircuit(supply, draft(1000, { insulation: "XLPE", operatingC: 90 }),
     { devices: [{ ...device(16), letThroughA2s }], sizes: [6, 2.5, 4].map(mm2 => size(mm2)) }, rules);
   assert.equal(at(327184).circuit.cable.mm2, 4);
-  assert.deepEqual(at(327184).smaller, { inA: 16, mm2: 2.5, failed: ["thermal"] });
+  assert.deepEqual(at(327184).smaller, { inA: 16, curve: "B", mm2: 2.5, cpcMm2: 2.5,
+    failed: ["thermal"] });
   assert.equal(at(327185).circuit.cable.mm2, 6);
 });
 
@@ -116,7 +152,10 @@ test("invalid drafts and offers are refused before the search", () => {
     { devices: [device(16), { ...device(63), breakingA: 0 }] },
   ]) assert.throws(at(changes), RangeError, JSON.stringify(changes));
   assert.throws(at({}, draft(0)), RangeError);
-  assert.throws(at({}, { ...draft(1), loads: [] }), RangeError);
+  for (const loads of [null, undefined, {}, [], [null], [undefined], "ab"]) {
+    assert.throws(at({}, { ...draft(1), loads }), RangeError);
+  }
+  assert.throws(() => chooseCircuit(null, draft(1), offer, rules), RangeError);
   assert.throws(at({}, draft(1, { lengthM: undefined })), /lengthM/);
   const provider = { source: "broken", factors: () => { throw new TypeError("provider"); } };
   assert.throws(() => chooseCircuit(supply, draft(1), offer, { ...rules, ratings: provider }), TypeError);

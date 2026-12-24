@@ -8,6 +8,7 @@ export { checkCircuit };
 export type { CircuitRow } from "./check.js";
 export * from "./assess.js";
 export * from "./choose.js";
+export * from "./limits.js";
 export { iec, eit } from "./data/ratings.js";
 
 type Assessment = "pass" | "fail" | "not assessed";
