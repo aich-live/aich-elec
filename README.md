@@ -170,8 +170,9 @@ Turns the checks round for one device and size: up to which values the pair hold
 - A limit is null if no value passes, or if it does not apply to the earthing system. At the longest run for its voltage
   drop a D device can leave no `ze`. Declare a shorter run to share the loop between the cable and the source.
 - `capacity` decides first. If it fails or is refused, the other limits do not make the pair usable.
-- The limits hold for the declared loads. A larger load shortens the run. Loads at the rating of the device cover every
-  load the device is meant to carry.
+- The limits hold for the declared loads. A larger load shortens the run. To cover every load that the device is meant to
+  carry, give its rating in amperes and leave out `pf`. With `pf: 1` a load at another angle can lower the longest run by
+  0.2 % at 16 mm² and 3 % at 70 mm².
 - The breaking capacity needs no search: it must be at least the prospective current.
 
 ### Input types and rating providers
