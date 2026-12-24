@@ -15,6 +15,7 @@ export default defineConfig({
       { text: "Guide", link: "/guide" },
       { text: "API", link: "/api" },
       { text: "Examples", link: "/examples" },
+      { text: "Solar", link: "/solar" },
       { text: "Validation", link: "/validation" },
       { text: "GitHub", link: github },
       { text: "Releases", link: `${github}/releases` },

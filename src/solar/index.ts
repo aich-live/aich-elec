@@ -2,6 +2,7 @@
 // Sizing against yield, batteries and prices stay with the caller.
 export type * from "./types.js";
 export { checkArray } from "./array.js";
+export { vmpCoefficient } from "./coefficient.js";
 export { checkConnection } from "./connection.js";
 export { stringLayouts } from "./layouts.js";
 export type { Layout, TrackerStrings } from "./layouts.js";

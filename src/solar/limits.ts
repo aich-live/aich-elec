@@ -1,6 +1,6 @@
 // Predicates shared by the string range, the array check and the layout list.
 // Each limit is written once, so the three functions agree at the boundary.
-import type { CellRange, Check, Inverter, PvModule, Tracker } from "./types.js";
+import type { CellRange, Check, InputWarning, Inverter, PvModule, Tracker } from "./types.js";
 
 // Links are on the solar page of the site, site/solar.md.
 export const clauses = {
@@ -47,7 +47,7 @@ export function verdict(passes: readonly (boolean | null)[]): boolean | null {
   return passes.includes(null) ? null : true;
 }
 
-function coefficient(value: number, name: string) {
+export function coefficient(value: number, name: string) {
   // Silicon and thin-film sheets print about -0.2 to -0.5 %/°C. A value outside this range is a unit error.
   if (!Number.isFinite(value) || value >= 0 || value < -0.01) {
     throw new RangeError(`${name}: expected a negative fraction per °C, such as -0.00265`);
@@ -131,11 +131,14 @@ export function seriesChecks(m: PvModule, inverter: Inverter, t: Tracker, cell: 
 
 export const designCurrent = (m: PvModule) => currentMargin * m.currentFactor * m.iscA;
 
-export function trackerChecks(m: PvModule, t: Tracker, strings: number) {
-  return {
-    current: atMost(clauses.current, strings * m.impA, t.maxInputA),
-    shortCircuit: atMost(clauses.shortCircuit, strings * designCurrent(m), t.maxShortCircuitA),
-  };
+export const shortCircuit = (m: PvModule, t: Tracker, strings: number) =>
+  atMost(clauses.shortCircuit, strings * designCurrent(m), t.maxShortCircuitA);
+
+export const inputCurrent = (m: PvModule, strings: number) => strings * m.impA;
+
+export function inputWarnings(m: PvModule, t: Tracker, tracker: number, strings: number): InputWarning[] {
+  const value = inputCurrent(m, strings);
+  return value > t.maxInputA ? [{ tracker, clause: clauses.current, value, limit: t.maxInputA }] : [];
 }
 
 // The other strings on a tracker feed a faulted one.

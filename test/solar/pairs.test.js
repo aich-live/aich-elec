@@ -1,6 +1,5 @@
 // Real modules and inverters. Every value is copied from the maker's document linked beside it. Inverter sheets are
-// on the makers' sites. The makers' copies of the module sheets were not reachable, so those links are copies of the
-// makers' sheets on resellers' sites, and the Trina copy is marked preliminary.
+// on the makers' sites. For the module sheets only copies on resellers' sites could be read, as each link says.
 // Only the first pair has string limits that its maker publishes for the module's values. For the other four no
 // public document states them: the makers point to interactive tools. Those limits are hand calculations.
 // No module sheet prints a coefficient for Vmpp, so every real pair leaves the tracker window unassessed.
@@ -10,18 +9,22 @@ import { checkArray, stringRange } from "../../dist/solar/index.js";
 
 const face = { currentFactor: 1 };
 // https://www.enerklima.it/wp-content/uploads/2023/05/ja-solar-jam72s30-525-530-540-545-550-scheda-tecnica-pannelli-solari.monocristallini.pdf
+// Reseller's copy.
 const ja550 = {
   vocV: 49.9, vmpV: 41.96, iscA: 14, impA: 13.11, betaVocPerC: -0.00275, maxSystemV: 1500, seriesFuseA: 25, ...face,
 };
 // https://cdn.shopify.com/s/files/1/0551/5385/2581/files/longi_Datasheet_-_LR5-54HTH-440M.pdf
+// Reseller's copy.
 const longi440 = {
   vocV: 39.53, vmpV: 33.24, iscA: 14.3, impA: 13.24, betaVocPerC: -0.0023, maxSystemV: 1500, seriesFuseA: 25, ...face,
 };
-// https://www.go-solar.fr/wp-content/uploads/2025/04/fiche-technique-Q.TRON-BLK-M-G2-SERIES.pdf (maximum reverse current)
+// https://www.go-solar.fr/wp-content/uploads/2025/04/fiche-technique-Q.TRON-BLK-M-G2-SERIES.pdf
+// Reseller's copy. The sheet prints a maximum reverse current, not a fuse rating.
 const qcells440 = {
   vocV: 39.88, vmpV: 33.33, iscA: 13.9, impA: 13.2, betaVocPerC: -0.0024, maxSystemV: 1000, seriesFuseA: 25, ...face,
 };
 // https://www.instalenergy.com/products/files/tsm-400.pdf
+// Reseller's copy of a preliminary sheet, marked so by Trina. Its values may differ from the final sheet.
 const trina400 = {
   vocV: 41.2, vmpV: 34.2, iscA: 12.28, impA: 11.7, betaVocPerC: -0.0025, maxSystemV: 1500, seriesFuseA: 20, ...face,
 };
@@ -85,15 +88,15 @@ test("hand limits at -10 °C where no maker publishes one", () => {
 
 test("currents of the same pairs", () => {
   // LONGi on SMA: 13.24 A of 15 A, 1.25 × 14.3 = 17.875 A of 20 A.
-  assert.equal(on(longi440, sb5, 10).trackers[0].pass, true);
+  assert.deepEqual([on(longi440, sb5, 10).warnings, on(longi440, sb5, 10).trackers[0].pass], [[], true]);
   // Qcells on input B of the Tripower: 13.2 A of 12 A is clipped, 17.375 A of 18 A is withstood.
-  const tripower = on(qcells440, stp8, 15).trackers[0];
-  assert.deepEqual([tripower.current.pass, tripower.shortCircuit.pass], [false, true]);
+  const tripower = on(qcells440, stp8, 15);
+  assert.deepEqual([tripower.warnings.length, tripower.trackers[0].pass], [1, true]);
   // Trina, two strings on input 1 of the Primo: 23.4 A of 22 A, 30.7 A of 41.25 A.
-  const primo = on(trina400, primo4, 8, 2).trackers[0];
-  assert.deepEqual([primo.current.pass, primo.shortCircuit.pass], [false, true]);
+  const primo = on(trina400, primo4, 8, 2);
+  assert.deepEqual([primo.warnings.length, primo.trackers[0].pass], [1, true]);
   // Trina on Huawei: 11.7 A of 12.5 A, 15.35 A of 18 A.
-  assert.equal(on(trina400, sun5, 8).trackers[0].pass, true);
+  assert.deepEqual([on(trina400, sun5, 8).warnings, on(trina400, sun5, 8).trackers[0].pass], [[], true]);
 });
 
 test("SMA America's own calculation for a module it does not name", () => {

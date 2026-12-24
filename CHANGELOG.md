@@ -3,7 +3,8 @@
 ## Unreleased
 
 - Add `aich-elec/solar`: `stringRange`, `checkArray`, `checkConnection` and `stringLayouts` for the strings of a
-  roof array, their inverter and its connection to the board.
+  roof array, their inverter and its connection to the board. `vmpCoefficient` derives a substitute for a Vmpp
+  coefficient that the data sheet leaves out.
 - Add an `exports` map with the entries `aich-elec` and `aich-elec/solar`. The first is unchanged.
 
 ## 0.1.1

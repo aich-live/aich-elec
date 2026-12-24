@@ -23,14 +23,15 @@ function rise(row: CircuitRow, s: Supply): Check & { volts: number; terminalV: n
   return { ...atMost("DTI URN 06/1972 2.3.1", vdPercent, limit), volts, terminalV: nominal + volts };
 }
 
-// The incomer check is derived: without load, the whole output leaves through that device.
+// The incomer check is derived here and not taken from a document: without load, the whole output leaves
+// through that device.
 // BS 7671:2018 551.7.2, quoted by IET Wiring Matters 103: InA is at least In plus the generators' output.
 function backFeed(c: SourceCircuit, board: SourceBoard) {
   const sources = c.inverter.acMaxA + nonnegative(board.otherSourcesA, "otherSourcesA");
   const incomer = positive(board.incomerA, "incomerA");
   return {
     board: atMost("BS 7671:2018 551.7.2, quoted by IET", incomer + sources, positive(board.ratedA, "ratedA")),
-    incomer: atMost("Export without load, derived", sources, incomer),
+    incomer: atMost("Derived here: export without load", sources, incomer),
   };
 }
 

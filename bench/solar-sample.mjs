@@ -19,7 +19,7 @@ function one(i) {
     betaVocPerC: -0.0023 - i * 0.00001, maxSystemV: 1000, seriesFuseA: 25, currentFactor: 1 + (i % 4) * 0.05,
     ...(i % 5 ? { betaVmpPerC: -0.0029 - i * 0.00001 } : {}),
   };
-  const tracker = { minV: 90 + i, maxV: 560, maxInputA: 32, maxShortCircuitA: 40 };
+  const tracker = { minV: 90 + i, maxV: 560, maxInputA: 20, maxShortCircuitA: 40 };
   const phases = i % 2 ? 3 : 1;
   const inverter = { phases, acMaxA: 11 + i * 0.31, dcMaxV: 600, trackers: [tracker, tracker], separated: false };
   const cell = { minC: -21.7 + i * 0.7, maxC: 61.3 + i * 0.3 };

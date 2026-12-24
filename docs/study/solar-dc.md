@@ -9,10 +9,13 @@ EIG *Photovoltaic system sizing* gives three limits for N modules in series and 
 - N × Voc at the lowest cell temperature < the inverter's maximum input voltage. Exceeding it can destroy the inverter.
 - N × Vmpp at the highest cell temperature > the lower end of the tracking window. N × Vmpp at the lowest
   temperature should stay below the upper end.
-- P × Isc < the maximum input current of the tracker.
+- P × Isc < the maximum input current of the tracker. Data sheets now print two limits: P × Impp against the operating
+  current, where an excess loses energy, and 1.25 × P × Isc against the short-circuit limit, which protects the inverter.
 
 Voltage at a cell temperature T is V(25 °C) × (1 + β × (T − 25)), with β per °C from the data sheet. Voc and
-Vmpp have different coefficients. If a data sheet gives none for Vmpp, that check is refused.
+Vmpp have different coefficients. If a data sheet gives none for Vmpp, that check stays without a verdict. The caller may
+pass γ(Pmax) − α(Isc) for crystalline silicon, which follows from Pmp = Vmp × Imp. The Voc coefficient is no substitute: it makes
+hot Vmpp too high.
 
 - **Cold cell**: before sunrise the cell is near air temperature, so the lowest air temperature is used.
 - **Hot cell**: air temperature plus a rise with irradiance. pvlib implements several published models. The
@@ -41,13 +44,16 @@ Inputs: hourly DC power, AC rating, nominal efficiency.
 
 - **Current**: at least 1.25 × Isc (DTI 2006 section 2.1.2). A string cable without fuses among P parallel strings
   needs (P − 1) × 1.25 × Isc when that is larger (section 2.1.10).
-- **Reverse current**: with P parallel strings a faulted one receives up to (P − 1) × Isc. EIG *PV system: how
-  to ensure safety during normal operation* requires string protection when 1.35 × the module's reverse
-  current rating is less than (P − 1) × Isc,max. One or two strings need none.
+- **Reverse current**: with P parallel strings a faulted one receives up to (P − 1) × 1.25 × Isc. It must not exceed
+  the rating on the module's data sheet, or each string needs a fuse. EIG *PV system: how to ensure safety during
+  normal operation* asks for string protection only when 1.35 × that rating is less than (P − 1) × Isc,max. The factor 1.35
+  is not used here: most sheets print a series fuse rating, not a tested reverse current. LONGi and Qcells require
+  protection for more than two parallel strings.
 - **Fuse**: between 1.5 and 2.4 × Isc (same page), and not above the series fuse rating on the module's data sheet.
 - **Where the two guides differ**: DTI 2006 omits fuses for up to three strings if the module withstands
   2 × 1.15 × Isc, and limits the fuse to below 2 × Isc. EIG quotes the 2017 edition of IEC 60364-7-712, which is
-  newer, so its test on the module's reverse current decides. The module's series fuse rating caps the fuse in both.
+  newer, so its fuse range is used. The reverse current is tested for every number of strings, against the printed rating
+  without EIG's 1.35. The module's series fuse rating caps the fuse in both.
 - **Drop**: two conductors, resistance at operating temperature and no reactance.
 - **Ampacity** of PV cable in free air on a roof: no public table was found. The maker's rating and derating
   must be inputs. Without them the check is refused.

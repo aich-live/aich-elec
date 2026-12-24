@@ -1,8 +1,8 @@
 // Strings of a whole array against one inverter.
 // A verdict is null while an input it needs is missing.
 import {
-  atMost, clauses, counted, designCurrent, nonnegative, positive, reverseCurrent,
-  seriesChecks, trackerAt, trackerChecks, validateCell, validateModule, verdict,
+  atMost, clauses, counted, designCurrent, inputCurrent, inputWarnings, nonnegative, positive, reverseCurrent,
+  seriesChecks, shortCircuit, trackerAt, validateCell, validateModule, verdict,
 } from "./limits.js";
 import type { CellRange, Check, Inverter, PvModule, PvString } from "./types.js";
 
@@ -94,14 +94,16 @@ export function checkArray(
   validateCell(cell);
   const rows = [];
   const trackers = [];
+  const warnings = [];
   for (const [index, members] of group(strings)) {
     const t = trackerAt(inverter, index);
     const { module: m } = members[0]!.s;
-    const onTracker = trackerChecks(m, t, members.length);
+    const fault = shortCircuit(m, t, members.length);
     trackers.push({
-      tracker: index, strings: members.map(({ s }) => s.id), ...onTracker,
-      pass: verdict([onTracker.current.pass, onTracker.shortCircuit.pass]),
+      tracker: index, strings: members.map(({ s }) => s.id), inputA: inputCurrent(m, members.length),
+      shortCircuit: fault, pass: fault.pass,
     });
+    warnings.push(...inputWarnings(m, t, index, members.length));
     for (const { s, count } of members) {
       const series = seriesChecks(m, inverter, t, cell, count);
       const { reverse, fuse } = overcurrent(s, members.length);
@@ -110,5 +112,5 @@ export function checkArray(
       rows.push({ id: s.id, tracker: index, count, ...series, reverse, fuse, ...cable, pass: verdict(passes) });
     }
   }
-  return { strings: rows, trackers, pass: verdict([...rows, ...trackers].map(row => row.pass)) };
+  return { strings: rows, trackers, warnings, pass: verdict([...rows, ...trackers].map(row => row.pass)) };
 }

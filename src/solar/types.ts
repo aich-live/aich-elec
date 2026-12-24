@@ -8,7 +8,8 @@ export interface PvModule {
   iscA: number;
   impA: number;
   betaVocPerC: number;
-  // Many data sheets give no coefficient for Vmpp. The tracker window is then not assessed.
+  // Few data sheets give a coefficient for Vmpp. Without one the tracker window is not assessed.
+  // vmpCoefficient derives a substitute for crystalline silicon from two values that sheets do print.
   betaVmpPerC?: number;
   maxSystemV: number;
   // Maximum series fuse rating or maximum reverse current, whichever the sheet prints.
@@ -72,6 +73,14 @@ export interface Check {
   value: number | null;
   limit: number | null;
   pass: boolean | null;
+}
+
+// The inverter limits its input current, so a larger one loses energy and does no damage. It never enters a verdict.
+export interface InputWarning {
+  tracker: number;
+  clause: string;
+  value: number;
+  limit: number;
 }
 
 export type SourceCircuit = Omit<Circuit, "loads"> & {

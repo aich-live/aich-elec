@@ -74,13 +74,21 @@ test("array: Vmpp at 25 °C proves a window failure without the coefficient, nev
 test("array: input current and short-circuit current of a tracker", () => {
   // 3 strings: 3 × 9 = 27 A, 3 × 12.5 = 37.5 A.
   const at = changes => array(parallel(3), withTracker(changes)).trackers[0];
-  assert.deepEqual([at({}).current.value, at({}).shortCircuit.value, at({}).pass], [27, 37.5, true]);
-  assert.equal(at({ maxInputA: 26.9 }).current.pass, false);
+  assert.deepEqual([at({}).inputA, at({}).shortCircuit.value, at({}).pass], [27, 37.5, true]);
   assert.equal(at({ maxShortCircuitA: 37.4 }).shortCircuit.pass, false);
   // A bifacial factor of 1.1 gives 3 × 13.75 = 41.25 A.
   const bifacial = array(parallel(3, { module: { ...module, currentFactor: 1.1 } })).trackers[0];
   assert.ok(Math.abs(bifacial.shortCircuit.value - 41.25) < 1e-9);
   assert.equal(bifacial.pass, false);
+});
+
+test("array: input current above the tracker's limit is a warning and does not fail", () => {
+  const at = maxInputA => array(parallel(3), withTracker({ maxInputA }));
+  assert.deepEqual(at(27).warnings, []);
+  const above = at(26.9);
+  assert.deepEqual(above.warnings.map(({ tracker, value, limit }) => [tracker, value, limit]), [[0, 27, 26.9]]);
+  assert.equal(above.trackers[0].pass, true);
+  assert.equal(above.pass, at(27).pass);
 });
 
 test("array: reverse current decides whether parallel strings need fuses", () => {

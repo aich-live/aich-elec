@@ -35,24 +35,41 @@ test("different trackers keep their own layouts", () => {
   assert.deepEqual(list, ["0:10x2", "0:10x1 1:10x1", "0:8x2 1:4x1", "0:7x2 1:6x1", "0:6x2 1:8x1", "0:5x2 1:10x1"]);
 });
 
+test("layouts above the input current are listed last and say so", () => {
+  // 20 modules as 2 × 10 on tracker 0: 18 A above its 15 A input. 25 A in short circuit is within 25 A.
+  const inv = inverter({ ...double, maxInputA: 15 }, single);
+  const layouts = stringLayouts(module, inv, cell, { modules: 20 });
+  assert.deepEqual(text(layouts), ["0:10x1 1:10x1", "0:10x2", "0:8x2 1:4x1", "0:7x2 1:6x1", "0:6x2 1:8x1", "0:5x2 1:10x1"]);
+  assert.deepEqual(layouts.map(l => l.warnings.map(w => [w.tracker, w.value, w.limit])),
+    [[], ...Array.from({ length: 5 }, () => [[0, 18, 15]])]);
+  assert.ok(layouts.every(l => l.pass === true));
+  // The short-circuit limit still removes them.
+  const strict = inverter({ ...double, maxInputA: 15, maxShortCircuitA: 24.9 }, single);
+  assert.deepEqual(text(stringLayouts(module, strict, cell, { modules: 20 })), ["0:10x1 1:10x1"]);
+});
+
 test("every layout passes checkArray and every other split fails it", () => {
-  const inv = inverter(double, single);
-  const passes = (a, n, b) => {
+  // Two strings on tracker 0 are above its input current, one is not.
+  const inv = inverter({ ...double, maxInputA: 15 }, single);
+  const check = (a, n, b) => {
     const strings = [
       ...Array.from({ length: n }, (_, i) => ({ id: `a${i}`, tracker: 0, count: a })),
       ...(b ? [{ id: "b", tracker: 1, count: b }] : []),
     ].map(({ id, tracker, count }) => ({ id, tracker, module, parts: [{ count, plane: "p", shading: "open" }] }));
     // Cable is not declared, so a sound array is null and an unsound one false.
-    return checkArray(inv, strings, cell).pass !== false;
+    return checkArray(inv, strings, cell);
   };
   for (let modules = 3; modules <= 32; modules += 1) {
-    const listed = new Set(text(stringLayouts(module, inv, cell, { modules, trackers: [0, 1] })));
+    const layouts = stringLayouts(module, inv, cell, { modules, trackers: [0, 1] });
+    const listed = new Map(text(layouts).map((name, i) => [name, layouts[i].warnings]));
     for (let a = 1; a <= 12; a += 1) {
       for (let n = 1; n <= 3; n += 1) {
         const b = modules - a * n;
         if (b < 0) continue;
         const name = `0:${a}x${n}${b ? ` 1:${b}x1` : ""}`;
-        assert.equal(listed.has(name), passes(a, n, b), `${modules}: ${name}`);
+        const { pass, warnings } = check(a, n, b);
+        assert.equal(listed.has(name), pass !== false, `${modules}: ${name}`);
+        if (listed.has(name)) assert.deepEqual(listed.get(name), warnings);
       }
     }
   }

@@ -1,9 +1,9 @@
 // String layouts that place every module of one roof plane on an inverter without string fuses.
-// Order: fewest strings first, then the longest strings on the lowest tracker.
+// Order: layouts without a warning, then fewest strings, then the longest strings on the lowest tracker.
 import {
-  counted, reverseCurrent, seriesChecks, trackerAt, trackerChecks, validateCell, validateModule, verdict,
+  counted, inputWarnings, reverseCurrent, seriesChecks, shortCircuit, trackerAt, validateCell, validateModule, verdict,
 } from "./limits.js";
-import type { CellRange, Inverter, PvModule, Tracker } from "./types.js";
+import type { CellRange, InputWarning, Inverter, PvModule, Tracker } from "./types.js";
 
 export interface TrackerStrings {
   tracker: number;
@@ -15,6 +15,8 @@ export interface Layout {
   trackers: readonly TrackerStrings[];
   // Null when the module has no Vmpp coefficient: nothing is known to fail, but the window is not assessed.
   pass: true | null;
+  // Trackers whose strings carry more than the input takes. The layout is safe and loses energy.
+  warnings: readonly InputWarning[];
 }
 
 type Option = { series: number; strings: number; pass: true | null };
@@ -25,9 +27,8 @@ function options(m: PvModule, inverter: Inverter, t: Tracker, cell: CellRange, m
   for (let series = modules; series >= 1; series -= 1) {
     const checks = Object.values(seriesChecks(m, inverter, t, cell, series)).map(c => c.pass);
     for (let strings = 1; series * strings <= modules; strings += 1) {
-      const { current, shortCircuit } = trackerChecks(m, t, strings);
       const reverse = reverseCurrent(m, strings) <= m.seriesFuseA;
-      const pass = verdict([...checks, current.pass, shortCircuit.pass, reverse]);
+      const pass = verdict([...checks, shortCircuit(m, t, strings).pass, reverse]);
       if (pass === false) break;
       found.push({ series, strings, pass });
     }
@@ -41,8 +42,8 @@ const equalTrackers = (a: Tracker, b: Tracker) => a.minV === b.minV && a.maxV ==
 const total = (layout: Layout) => layout.trackers.reduce((sum, t) => sum + t.strings, 0);
 
 function compare(a: Layout, b: Layout): number {
-  const byStrings = total(a) - total(b);
-  if (byStrings) return byStrings;
+  const first = Number(a.warnings.length > 0) - Number(b.warnings.length > 0) || total(a) - total(b);
+  if (first) return first;
   for (let i = 0; i < Math.min(a.trackers.length, b.trackers.length); i += 1) {
     const x = a.trackers[i]!;
     const y = b.trackers[i]!;
@@ -54,6 +55,7 @@ function compare(a: Layout, b: Layout): number {
 
 interface Slot {
   tracker: number;
+  values: Tracker;
   choices: readonly Option[];
   // Most modules this tracker and the ones after it can take.
   reach: number;
@@ -65,6 +67,7 @@ function slotsOf(m: PvModule, inverter: Inverter, cell: CellRange, modules: numb
   const trackers = indices.map(index => trackerAt(inverter, index));
   const slots = trackers.map((t, depth): Slot => ({
     tracker: indices[depth]!,
+    values: t,
     choices: options(m, inverter, t, cell, modules),
     reach: 0,
     twin: trackers.slice(0, depth).map(other => equalTrackers(other, t)).lastIndexOf(true),
@@ -76,14 +79,15 @@ function slotsOf(m: PvModule, inverter: Inverter, cell: CellRange, modules: numb
   return slots;
 }
 
-function toLayout(slots: readonly Slot[], picked: readonly number[]): Layout {
-  const used = slots.flatMap(({ tracker, choices }, depth) => {
+function toLayout(m: PvModule, slots: readonly Slot[], picked: readonly number[]): Layout {
+  const used = slots.flatMap(({ tracker, values, choices }, depth) => {
     const option = choices[picked[depth]!];
-    return option ? [{ tracker, option }] : [];
+    return option ? [{ tracker, values, option }] : [];
   });
   return {
     trackers: used.map(({ tracker, option: { series, strings } }) => ({ tracker, series, strings })),
     pass: used.some(({ option }) => option.pass === null) ? null : true,
+    warnings: used.flatMap(({ tracker, values, option }) => inputWarnings(m, values, tracker, option.strings)),
   };
 }
 
@@ -101,7 +105,7 @@ export function stringLayouts(
   const place = (depth: number, left: number) => {
     const slot = slots[depth];
     if (!slot) {
-      if (left === 0) layouts.push(toLayout(slots, picked));
+      if (left === 0) layouts.push(toLayout(module, slots, picked));
       if (layouts.length > largestList) throw new RangeError("Too many layouts: name fewer trackers");
       return;
     }
