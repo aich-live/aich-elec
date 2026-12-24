@@ -100,6 +100,7 @@ function cable(c: Part<Circuit["cable"]>, check: Guard): void {
 
 function load(value: Declared<Load>, needsPf: boolean, check: Guard): void {
   check.object(value, "Load units");
+  if (!value) throw new RangeError("Load units");
   const { amps, watts, pf } = value;
   const both = amps !== undefined && watts !== undefined;
   const neither = amps === undefined && watts === undefined;
@@ -133,10 +134,12 @@ function limits(id: string | undefined, rules: Part<Rules>, check: Guard): void 
 
 export function validate(s: Part<Supply>, c: Part<Circuit>, rules: Part<Rules>, mode: Mode): void {
   const check = guards[mode];
+  if (!s || typeof s !== "object") throw new RangeError("supply");
   const circuit = c ?? {};
   const { id, loads } = circuit;
   if (!check.skip(id) && (typeof id !== "string" || !id.trim())) throw new RangeError("Missing circuit id");
-  if (mode === "complete" && !loads?.length) throw new RangeError("Expected non-empty loads");
+  const listed = loads === undefined ? mode === "declared" : Array.isArray(loads);
+  if (!listed || (mode === "complete" && !loads?.length)) throw new RangeError("Expected non-empty loads");
   check.object(circuit.cable, "Missing cable.drop");
   check.object(circuit.cable?.drop, "Missing cable.drop");
   phases(s, loads, check);
@@ -145,7 +148,7 @@ export function validate(s: Part<Supply>, c: Part<Circuit>, rules: Part<Rules>, 
   protection(circuit, check);
   cable(circuit.cable, check);
   loadsAndDrop(circuit, check);
-  if (s && s.system !== "TN-S" && s.system !== "TN-C-S") check.positive((s as { ra?: number }).ra, "ra");
+  if (s.system !== "TN-S" && s.system !== "TN-C-S") check.positive((s as { ra?: number }).ra, "ra");
 }
 
 export const needsSoil = (cable: Part<Circuit["cable"]>, ratings: Ratings | undefined): boolean =>

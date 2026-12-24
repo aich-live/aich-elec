@@ -22,6 +22,13 @@ test("README G30 single-phase 2.5 mm² lighting example gives 7.6 V", () => {
   assert.equal(row.drop.volts, 7.6);
 });
 
+test("the installation link and NOTICE carry the version of the package", () => {
+  const read = name => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
+  const { version } = JSON.parse(read("package.json"));
+  assert.ok(read("README.md").includes(`/releases/download/v${version}/aich-elec-${version}.tgz`));
+  assert.ok(read("NOTICE").startsWith(`aich-elec ${version}\n`));
+});
+
 test("README gives the rounded lighting total for K = 19", () => {
   const text = readFileSync(new URL("../README.md", import.meta.url), "utf8");
   assert.match(text, /K = 19.*10\.1 V.*4\.4%/);

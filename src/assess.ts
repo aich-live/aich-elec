@@ -11,7 +11,7 @@ import { needsSoil, validate, validateRated } from "./validate.js";
 export type { Refused } from "./criteria.js";
 export interface Missing { missing: readonly string[] }
 export type Assessment = { [K in Criterion]: CircuitRow[K] | Missing | (K extends "capacity" ? Refused : never) } & {
-  /** Design current, null until the loads and their voltage are declared. */
+  /** Design current, null until the loads, their phase and their voltage are declared. */
   ib: number | null;
   warnings: string[];
   /** False when a criterion fails, null when none fails and one is missing or refused. */
@@ -29,11 +29,13 @@ function conductor({ c: { cable } }: Inputs): string[] {
 
 function loads({ s, c }: Inputs, needsPf: boolean): string[] {
   if (!c.loads?.length) return ["circuit.loads"];
-  return c.loads.flatMap(({ phase, watts, amps, pf }, index) => {
+  // Only L1 exists on every supply. Any other phase counts once the supply is known to have it.
+  const other = c.loads.some(({ phase }) => phase !== undefined && phase !== "L1");
+  return [...(other ? absent({ "supply.phases": s.phases }) : []), ...c.loads.flatMap(({ phase, watts, amps, pf }, index) => {
     const at = `circuit.loads.${index}.`;
     return absent({ [at + "phase"]: phase, [at + "watts"]: watts ?? amps,
       ...(needsPf || amps === undefined ? { [at + "pf"]: pf } : {}) });
-  });
+  })];
 }
 
 /** The voltage the loads' phase refers to. It cannot be named while no phase is declared. */
