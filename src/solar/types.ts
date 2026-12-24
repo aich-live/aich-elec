@@ -1,6 +1,6 @@
 // Public declarations of aich-elec/solar. Values come from data sheets and from the design.
 // Temperature coefficients are fractions per °C: a sheet's -0.265 %/°C is -0.00265.
-import type { checkCircuit, Circuit, Phase } from "../index.js";
+import type { Circuit, Phase } from "../index.js";
 
 export interface PvModule {
   vocV: number;
@@ -100,5 +100,3 @@ export interface SourceBoard {
   phaseA?: Readonly<Record<"L1" | "L2" | "L3", number>>;
   maxImbalanceA?: number;
 }
-
-export type CircuitRow = ReturnType<typeof checkCircuit>;

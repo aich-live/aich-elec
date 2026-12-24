@@ -1,9 +1,9 @@
 // The inverter's circuit on the board. The circuit itself is checked by checkCircuit.
 // Current flows toward the origin, so the drop of that circuit is a rise at the inverter.
 import { checkCircuit } from "../index.js";
-import type { Rules, Supply } from "../index.js";
+import type { CircuitRow, Rules, Supply } from "../index.js";
 import { atMost, nonnegative, positive, verdict } from "./limits.js";
-import type { Check, CircuitRow, SourceBoard, SourceCircuit } from "./types.js";
+import type { Check, SourceBoard, SourceCircuit } from "./types.js";
 
 const phases = ["L1", "L2", "L3"] as const;
 
