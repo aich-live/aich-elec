@@ -72,7 +72,7 @@ export function capacityRow(c: Circuit, source: string, factors: RatingFactors, 
 export interface Refused { refused: string }
 
 /** The capacity row, or the provider's refusal of the combination. */
-export function rate(c: Circuit, { ratings }: Rules, phase: Phase, ib: number) {
+export function rate(c: Circuit, { ratings }: Pick<Rules, "ratings">, phase: Phase, ib: number) {
   let factors;
   try {
     factors = ratings.factors(c.cable, phase === "ABC");
@@ -94,7 +94,8 @@ export function groupingWarnings(cable: Cable, ib: number, iz: number): string[]
   ];
 }
 
-export function faultRow(s: Supply, c: Circuit, rules: Rules) {
+/** `impedance` of the line and protective conductors. Their resistances are added if it is left out. */
+export function faultRow(s: Supply, c: Circuit, rules: Pick<Rules, "cmin">, impedance?: number) {
   if (s.system === "TT") {
     const { ra } = s;
     const volts = c.rcd ? positive(ra * c.rcd.deltaA, "touch voltage") : null;
@@ -105,7 +106,7 @@ export function faultRow(s: Supply, c: Circuit, rules: Rules) {
   }
   const ia = positive(magnetic[c.device.curve] * c.device.inA, "ia");
   const limit = positive(rules.cmin * s.u0 / ia, "loop limit");
-  const loop = lineResistance(c.cable) + protectiveResistance(c.cable);
+  const loop = impedance ?? lineResistance(c.cable) + protectiveResistance(c.cable);
   const zs = positive(s.ze + loop, "zs");
   return {
     clause: "IEC 60364-4-41 411.4", magneticSeconds, ia, zs, limit,

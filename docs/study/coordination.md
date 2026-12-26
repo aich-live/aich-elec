@@ -1,6 +1,7 @@
 # Discrimination, sub-boards and cumulative drop
 
-**Gap.** Each circuit is checked from the board with one prospective current. Feeders are not modelled.
+`assessFeeder` covers feeders with the drop and the loop impedance along the board tree. **Gap.** Selectivity and cascading are
+not assessed, and each circuit is checked with the prospective current at the origin.
 
 ## Who solves it
 
@@ -33,5 +34,5 @@ The board tree, and cable and device of each feeder. For time selectivity, manuf
 
 ## Verification
 
-EIG G32 has a feeder and a final circuit with cumulative drop. The residual current rule can be tested on
+EIG G32 has a feeder and a final circuit with cumulative drop, and the feeder tests use it. The residual current rule can be tested on
 EIG Fig. F61 and F62.
