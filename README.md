@@ -81,6 +81,11 @@ Returns a row with `design`, `capacity`, `drop`, `fault`, `thermal`, `breaking` 
 Check `ib`, `iz`, `vdPercent` and `zs` (null for TT). Any failed check sets `pass` to false.
 Invalid ranges, mixed phases, missing demand factors and unsupported ratings raise `RangeError`.
 
+**Flexible cables read low.** The resistance is that of solid and stranded conductors. A cord to a cooker or a charger usually has a
+flexible conductor (IEC 60228 class 5) with up to 10 % more. Its drop, `r1` and `r2` then read up to 9 % too low, and `circuitLimits` gives
+a run up to 10 % too long. No field states the class, so nothing refuses or marks such a cable. The maker's `mvPerAmpM` corrects the
+drop, but not `r1`, `r2` and `zs`. This holds for every function that takes a `Cable`.
+
 ### checkBoard
 
     checkBoard(s: Supply, circuits: readonly Circuit[], rules: Rules)
@@ -420,7 +425,8 @@ The values are those of IEC 60228 class 1 and 2 (solid and stranded, plain metal
 from 0.5 to 300 mm² [LAPP][lapp] and [Bayka][bayka], for Al from 10 to 300 mm² [Bayka][bayka] and [Faber][faber], and
 from 25 to 240 mm² also [HES][hes]. They agree at every size. An area that the makers do not list, such as Al below 10 mm²,
 takes the greatest product of resistance and area in the table: 19.35 Ω·mm²/km for Cu and 32.05 for Al.
-Flexible conductors of class 5 have up to 10 % more resistance, for example 13.3 instead of 12.1 Ω/km at 1.5 mm². They are not covered.
+Flexible conductors of class 5 have up to 10 % more resistance, in both makers' tables 13.3 instead of 12.1 Ω/km at 1.5 mm². They are not
+covered, and nothing marks them: a cord reads low in drop and fault loop, as `checkCircuit` states.
 [Table 6.14.1b][alpha] gives temperature coefficients of 0.00393 for IACS Cu and 0.00403 for AAC per °C.
 G30 uses rounded coefficients. At 90 °C the calculation gives about 18.90, 1.009 and
 0.592 V/A/km for the G32 branch, G31 running motor and G32 feeder respectively.
