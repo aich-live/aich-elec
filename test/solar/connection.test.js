@@ -41,15 +41,15 @@ test("voltage rise equals the drop of a load with the same current", () => {
   const load = checkCircuit(supply, { id: "load", cable, device, loads: [{ phase: "L1", amps: 16, pf: 1 }] },
     { ...rules, demand: { load: 1 } });
   assert.equal(rise.volts, load.drop.volts);
-  // R at 70 °C = 0.01851 × (1 + 0.00393 × 50) / 4 = 0.00553680... Ω/m.
-  // 2 × 16 A × 12 m × 0.0055368 = 2.12613 V, 0.92440% of 230 V.
-  assert.ok(Math.abs(rise.volts - 2.12613) < 5e-6);
-  assert.ok(Math.abs(rise.value - 0.9244) < 5e-5);
+  // R at 70 °C = 0.00461 × (1 + 0.00393 × 50) = 0.005515865 Ω/m.
+  // 2 × 16 A × 12 m × 0.0055159 = 2.11809 V, 0.92091% of 230 V.
+  assert.ok(Math.abs(rise.volts - 2.11809) < 5e-6);
+  assert.ok(Math.abs(rise.value - 0.9209) < 5e-5);
   assert.equal(rise.terminalV, 230 + rise.volts);
   assert.equal(circuit.design.ib, 16);
-  // 1% is 2.3 V, reached at 2.3 / (32 × 0.0055368) = 12.981 m.
+  // 1% is 2.3 V, reached at 2.3 / (32 × 0.0055159) = 13.031 m.
   const at = lengthM => connect({ cable: { ...cable, lengthM } });
-  assert.deepEqual([at(12.98).rise.pass, at(12.99).rise.pass, at(12.99).pass], [true, false, false]);
+  assert.deepEqual([at(13.03).rise.pass, at(13.04).rise.pass, at(13.04).pass], [true, false, false]);
 });
 
 test("the circuit check decides capacity: 16 A fits a 16 A device, 16.1 A does not", () => {
@@ -163,8 +163,8 @@ test("imbalance: a load that breaks the limit alone is not the inverter's fault"
 test("three-phase inverter: line voltage, equal phases", () => {
   const c = { phase: "ABC", inverter: { ...inverter, phases: 3 } };
   const row = connect(c, { maxImbalanceA: 0 }, { phases: 3 });
-  // √3 × 16 × 12 × 0.0055368 = 1.84128 V of 400 V.
-  assert.ok(Math.abs(row.rise.volts - 1.84128) < 5e-6);
+  // √3 × 16 × 12 × 0.0055159 = 1.83432 V of 400 V.
+  assert.ok(Math.abs(row.rise.volts - 1.83432) < 5e-6);
   assert.equal(row.rise.terminalV, 400 + row.rise.volts);
   assert.deepEqual([row.imbalance.value, row.imbalance.pass, row.pass], [0, true, true]);
 });

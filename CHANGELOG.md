@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Take the conductor resistance from a table of the largest values by size and material instead of one resistivity for each
+  metal. Voltage drop by R and X, loop impedance and voltage rise read up to 4.3 % low for Cu 50 mm², 1.3 % for Cu 70 mm²
+  and 2 to 4.5 % for Al from 10 to 25 mm². They now follow the values that cable makers print. An area that the
+  makers do not list takes the greatest product of resistance and area. For Al below 10 mm² that is 9 % more than before.
+- For Cu from 1.5 to 35 mm² the values fall by 0.2 to 1.9 %, except for 2.5 mm², where they rise by 0.1 %.
+- Of 400,000 random circuits 166,891 are answered. In these, 345 drops and 333 fault loops that passed now fail, all but
+  one of each with Al or with Cu from 50 mm². 139 drops and 108 fault loops that failed now pass. No field without a resistance
+  changes. In 10,293 random choices from an offer, 21 of 3,206 with Al take a larger size. With Cu 5 of 7,087 take a larger and 9 a
+  smaller one. The 87 circuits of the acceptance script keep their choices.
+
 ## 0.2.0
 
 - Add `aich-elec/solar`: `stringRange`, `checkArray`, `checkConnection` and `stringLayouts` for the strings of a

@@ -61,7 +61,7 @@ console.log(row.ib, row.iz, row.drop.volts.toFixed(4), row.pass);
 ```
 
 ```text
-10 27 3.5436 true
+10 27 3.5464 true
 ```
 <!-- #endregion quick -->
 
@@ -260,7 +260,7 @@ as inputs. Yield, clipping, batteries, array size, price and equipment data are 
 | soilResistivity, cs | soil thermal resistivity in K·m/W and its dimensionless factor |
 | mm2, cpcMm2, minimumMm2 | mm² |
 | lengthM, ambientC, operatingC | one-way m, °C, °C |
-| rho20, alpha, xOhmKm | Ω·mm²/m at 20 °C, 1/°C, Ω/km per conductor |
+| alpha, xOhmKm | 1/°C, Ω/km per conductor |
 | mvPerAmpM, vdPercent, maxDropPercent | mV/A/m, %, % |
 | letThroughA2s, k | A²s, A·√s/mm² |
 
@@ -414,13 +414,16 @@ Circuit current and drop use full load magnitudes. Each ID requires a board dema
 There is no phasor cancellation, harmonic model, neutral sizing or feeder accumulation.
 For 2.5 mm² Cu single-phase lighting at unity pf, [G30][drop] gives
 `drop: { mvPerAmpM: 19 }`. Tabulated drop requires a coefficient already
-accounting for topology and power factor. R/X uses linear resistivity correction from
-20 °C, equal line and neutral areas, and the temperature floor below.
-The [Schneider cable resistivity table][rho] gives effective 20 °C values of 0.01851
-for Cu and 0.02941 for Al in Ω·mm²/m. [Table 6.14.1b][alpha] gives temperature
-coefficients of 0.00393 for IACS Cu and 0.00403 for AAC per °C. Material selects both.
-G30 uses rounded coefficients. At 90 °C the linear model gives about 18.88, 1.018 and
-0.584 V/A/km for the G32 branch, G31 running motor and G32 feeder respectively.
+accounting for topology and power factor. R/X uses the largest resistance that a conductor of its size may have
+at 20 °C, a linear temperature correction, equal line and neutral areas, and the temperature floor below.
+The values are those of IEC 60228 class 1 and 2 (solid and stranded, plain metal) as cable makers print them: for Cu
+from 0.5 to 300 mm² [LAPP][lapp] and [Bayka][bayka], for Al from 10 to 300 mm² [Bayka][bayka] and [Faber][faber], and
+from 25 to 240 mm² also [HES][hes]. They agree at every size. An area that the makers do not list, such as Al below 10 mm²,
+takes the greatest product of resistance and area in the table: 19.35 Ω·mm²/km for Cu and 32.05 for Al.
+Flexible conductors of class 5 have up to 10 % more resistance, for example 13.3 instead of 12.1 Ω/km at 1.5 mm². They are not covered.
+[Table 6.14.1b][alpha] gives temperature coefficients of 0.00393 for IACS Cu and 0.00403 for AAC per °C.
+G30 uses rounded coefficients. At 90 °C the calculation gives about 18.90, 1.009 and
+0.592 V/A/km for the G32 branch, G31 running motor and G32 feeder respectively.
 
 TN requires positive Ze and adds hot line and CPC resistances without loop reactance.
 For dropR, r1 and r2 the temperature is the greater of operatingC and the insulation rating
@@ -467,7 +470,10 @@ The @stdlib square root dependency uses Apache-2.0.
 [drop]: https://www.electrical-installation.org/enwiki/Calculation_of_voltage_drop_in_steady_load_conditions
 [heat]: https://www.electrical-installation.org/enwiki/Verification_of_the_withstand_capabilities_of_cables_under_short-circuit_conditions
 [sizing]: https://www.electrical-installation.org/enwiki/Worked_example_of_cable_calculation
-[rho]: https://www.electrical-installation.org/enwiki/3-phase_short-circuit_current_(Isc)_at_any_point_within_a_LV_installation
+[lapp]: https://t3.lappcdn.com/fileadmin/DAM/Miltronic_Denmark/4_servicecenter/T11.pdf
+[bayka]: https://www.bayka.de/en/service/technical-information/conductor-resistance
+[faber]: https://shop.faberkabel.de/out/downloads/uploads/EN/dbl_nayy.pdf
+[hes]: https://www.hes.com.tr/assets/doc/urunler-pdf/en/211.pdf
 [alpha]: https://policy.asiapacificenergy.org/sites/default/files/edl_technical_standard.pdf#page=64
 [duct]: https://electrical.theiet.org/media/2716/wiring-matters-issue-87-september-2021.pdf#page=19
 [buried]: https://library.e.abb.com/public/a5861200ea7c59fec1256dc50039e0ed/1SDC010001D0201.pdf#page=24
