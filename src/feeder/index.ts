@@ -8,7 +8,7 @@ import {
 import { absent, breaking, reactive, thermal, verdict } from "../needs.js";
 import type { Cable, Circuit, Declared, Supply } from "../types.js";
 import { nonnegative, positive } from "../validate.js";
-import { even, flowsOf, lineNames, linesOf, neutralOf, valueAt, voltsLost, type Flow } from "./lines.js";
+import { even, flowsOf, lineNames, neutralOf, valueAt, voltsLost, type Flow } from "./lines.js";
 import { capacity, currents, given, loop, loss, onward, own, type Given } from "./needs.js";
 import type {
   FarBoard, Feeder, FeederAssessment, FeederDrop, FeederFault, FeederRules, Line, LineDrop, LineLosses, OpenPoint, Origin,
@@ -33,9 +33,19 @@ const zeroReactance: OpenPoint = { code: "zero-reactance",
   text: "The reactance of the cable is declared as 0, so the drop and the fault loop read low. At 35 mm² and a power factor of "
     + "0.8 the drop is 8.7 % too low." };
 
+/** Most energy at any current between the 5 s current and the magnetic threshold, over that at the 5 s current. A bimetal alone,
+ * t = τ·ln(I²/(I² - I0²)), would let I²t fall as I rises. The curves printed by Siemens flatten: read from them, I²t stays
+ * within 3 % for C and rises by 10 to 11 % for D. For B the magnetic threshold comes before 5 s. */
+const heatRise = { B: 1, C: 1, D: 1.11 };
+
+/** A row without its fields. One current alone does not say which cable it is, so the row tells what to state. */
+const openRow = (missing: readonly string[]): Missing => missing.includes("feeder.phases") ? { missing,
+  reason: "One current can be that of a one-phase cable or the first of three. State phases: 1, or the current of every line." }
+  : { missing };
+
 /** What the verdict leaves out for these lines and this cable. */
-function openPoints(f: Declared<Feeder>): readonly OpenPoint[] {
-  const points = linesOf(f.amps).length === 3 ? threeLines : [selectivity];
+function openPoints({ f, lines }: Given): readonly OpenPoint[] {
+  const points = lines.length === 3 ? threeLines : [selectivity];
   const drop = f.cable?.drop;
   if (!drop || !("xOhmKm" in drop)) return points;
   return drop.xOhmKm === 0 ? [...points, flexible, zeroReactance] : [...points, flexible];
@@ -44,9 +54,9 @@ function openPoints(f: Declared<Feeder>): readonly OpenPoint[] {
 /** Losses of every line, or the fields they need. */
 function losses(all: Given): Missing | Partial<Record<Line, LineDrop>> {
   const missing = loss(all);
-  if (missing.length) return { missing };
-  const { from: { supply, lostPercent }, f, shared } = all;
-  const flows = flowsOf(f.amps!, f.pf);
+  if (missing.length) return openRow(missing);
+  const { from: { supply, lostPercent }, f, lines, shared } = all;
+  const flows = flowsOf(lines, f);
   if (!reactive(shared) && !even(flows)) {
     return { missing: ["feeder.cable.drop.xOhmKm"],
       reason: "A coefficient in mV/A/m holds for one line or for three equal ones. Unequal lines need R and X." };
@@ -102,17 +112,18 @@ function faultOf(all: Given): FeederFault | Missing {
   }
   const ia = Math.min(row.ia, trip5sA);
   const limit = positive(rules.cmin! * s.u0! / ia, "loop limit");
-  // A thermal release trips after t = τ·ln(I²/(I² - I0²)), so I²t falls as I rises: `ia` for 5 s is the most the cable takes.
-  const heated = { ...c, device: { ...c.device, letThroughA2s: 5 * ia * ia } } as Circuit;
-  const { minimumMm2, pass } = thermalRow(heated);
-  return { ...row, seconds: 5, ia, limit, minimumMm2, pass: row.zs <= limit && pass };
+  const letThroughA2s = 5 * ia * ia * heatRise[c.device!.curve!];
+  const { minimumMm2, pass } = thermalRow({ ...c, device: { ...c.device, letThroughA2s } } as Circuit);
+  const [low, judged] = [row.zs <= limit, { ...row, seconds: 5, ia, limit, minimumMm2 }];
+  return low && !pass ? { ...judged, pass,
+    reason: "The loop is low enough. The line or protective conductor is too small to carry the fault current for 5 s." }
+    : { ...judged, pass: low };
 }
 
 /** The board behind the cable. A one-phase board calls its only line L1. */
 function handOn(all: Given, lost: ReturnType<typeof losses>): FarBoard {
-  const { from: { supply }, f } = all;
+  const { from: { supply }, f, lines } = all;
   const { ze, phases, ...rest } = supply as Declared<Supply> & { ze?: number };
-  const lines = linesOf(f.amps);
   const known = lines.length === 1 && lines[0] === "L1" ? 1 : phases && lines.length ? lines.length : undefined;
   const through = supply.system !== "TT" && !onward(all).length
     ? positive(ze! + impedance(f.cable as Cable), "zs") : undefined;
@@ -127,7 +138,7 @@ function handOn(all: Given, lost: ReturnType<typeof losses>): FarBoard {
 /** Rate the cable for the largest of its lines and its neutral. */
 function capacityOf(all: Given, flows: readonly Flow[], ib: number | null) {
   const missing = capacity(all);
-  if (missing.length) return { missing };
+  if (missing.length) return openRow(missing);
   const { c, rules } = all.shared;
   return rate(c as Circuit, { ratings: rules.ratings! }, flows.length === 3 ? "ABC" : "L1", ib!);
 }
@@ -138,7 +149,7 @@ export function assessFeeder(
   validateFeeder(from, f, rules);
   const all = given(from, f, rules);
   const { s, c } = all.shared;
-  const flows = currents(all, false).length ? [] : flowsOf(f.amps!, f.pf);
+  const flows = currents(all, false).length ? [] : flowsOf(all.lines, f);
   const neutralA = flows.length ? nonnegative(neutralOf(flows), "neutralA") : null;
   const ib = neutralA === null ? null : Math.max(neutralA, ...flows.map(({ amps }) => amps));
   const lost = losses(all);
@@ -153,5 +164,5 @@ export function assessFeeder(
   };
   const warnings = "iz" in rows.capacity ? groupingWarnings(f.cable as Cable, ib!, rows.capacity.iz) : [];
   return { ...rows, ib, neutralA, warnings, pass: verdict(Object.values(rows)),
-    open: openPoints(f), to: handOn(all, lost) };
+    open: openPoints(all), to: handOn(all, lost) };
 }

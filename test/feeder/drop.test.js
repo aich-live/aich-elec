@@ -12,7 +12,8 @@ const device = { curve: "B", inA: 160, breakingA: 10000, letThroughA2s: 30000 };
 const near = (actual, expected, tolerance, message) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${message ?? ""} ${actual} against ${expected}`);
 const three = value => ({ L1: value, L2: value, L3: value });
-const run = (amps, pf, wire, from = origin) => assessFeeder(from, { id: "f", amps, pf, cable: wire, device }, rules);
+const run = (amps, pf, wire, from = origin) =>
+  assessFeeder(from, { id: "f", phases: Object.keys(amps).length, amps, pf, cable: wire, device }, rules);
 
 test("G31: 100 A through 50 m of 35 mm² behind a board that has lost 10 V gives 15 V", () => {
   // Schneider Electrical Installation Guide 2018, page G21: 1 V/A/km, 10 V lost before the board, 3.75 % of 400 V.

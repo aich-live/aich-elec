@@ -1,15 +1,15 @@
 // The fields each criterion of a feeder needs, as paths from the arguments of assessFeeder.
 import { absent, conductor, fault, rated, reactive, run, type Inputs } from "../needs.js";
 import type { Declared } from "../types.js";
-import { linesOf, valueAt } from "./lines.js";
-import type { Feeder, FeederRules, Origin } from "./types.js";
+import { linesOf, statedLines, valueAt } from "./lines.js";
+import type { Feeder, FeederRules, Line, Origin } from "./types.js";
 
-/** The arguments, and the part that a feeder shares with a circuit. */
-export interface Given { from: Origin; f: Declared<Feeder>; shared: Inputs }
+/** The arguments, the lines of the cable, and the part that a feeder shares with a circuit. */
+export interface Given { from: Origin; f: Declared<Feeder>; lines: readonly Line[]; shared: Inputs }
 
 export function given(from: Origin, f: Declared<Feeder>, rules: Declared<FeederRules>): Given {
   const { id, cable, device, rcd } = f;
-  return { from, f, shared: { s: from.supply, c: { id, cable, device, rcd }, rules } };
+  return { from, f, lines: linesOf(from, f), shared: { s: from.supply, c: { id, cable, device, rcd }, rules } };
 }
 
 /** Name the fields shared with a circuit as this function's arguments do. */
@@ -17,9 +17,10 @@ export const own = (paths: readonly string[]): string[] =>
   paths.map(path => path.replace(/^circuit\./, "feeder.").replace(/^supply\./, "from.supply."));
 
 /** The currents. Three lines need their power factors for the neutral. */
-export function currents({ from, f }: Given, needsPf: boolean): string[] {
-  const lines = linesOf(f.amps);
-  if (!lines.length) return ["feeder.amps"];
+export function currents({ from, f, lines }: Given, needsPf: boolean): string[] {
+  if (!statedLines(f.amps).length) return ["feeder.amps"];
+  // A one-phase supply settles it. At a three-phase one the feeder has to.
+  if (!lines.length) return [from.supply.phases === undefined ? "from.supply.phases" : "feeder.phases"];
   const factors = !needsPf && lines.length === 1 ? []
     : f.pf === undefined ? ["feeder.pf"] : lines.filter(line => valueAt(f.pf, line) === undefined).map(line => `feeder.pf.${line}`);
   return [...(lines.some(line => line !== "L1") ? absent({ "from.supply.phases": from.supply.phases }) : []),
@@ -30,8 +31,8 @@ export const capacity = (all: Given): string[] => [...currents(all, false), ...o
 
 /** The drop of this cable and what its lines had lost before it. */
 export function loss(all: Given): string[] {
-  const { from: { supply, lostPercent }, f, shared } = all;
-  const before = lostPercent === undefined ? ["from.lostPercent"] : linesOf(f.amps)
+  const { from: { supply, lostPercent }, lines, shared } = all;
+  const before = lostPercent === undefined ? ["from.lostPercent"] : lines
     .filter(line => valueAt(lostPercent, line) === undefined).map(line => `from.lostPercent.${line}`);
   return [...currents(all, reactive(shared)), ...absent({ "from.supply.u0": supply.u0 }), ...before, ...own(run(shared))];
 }

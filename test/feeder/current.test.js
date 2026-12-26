@@ -7,7 +7,8 @@ import { cable, generator, names, u0 } from "./population.mjs";
 
 const supply = { system: "TN-S", phases: 3, u0, lineVoltage: 400, ze: 0.2, prospectiveA: 6000 };
 const rules = { ratings: iec, maxDropPercent: 5, cmin: 0.95 };
-const run = (amps, pf, inA = 50, mm2 = 16, drop) => assessFeeder({ supply, lostPercent: 0 }, { id: "f", amps, pf,
+const run = (amps, pf, inA = 50, mm2 = 16, drop) => assessFeeder({ supply, lostPercent: 0 }, { id: "f",
+  phases: Object.keys(amps).length, amps, pf,
   cable: cable(mm2, 10, drop), device: { curve: "B", inA, breakingA: 10000, letThroughA2s: 30000 } }, rules);
 
 test("the neutral can carry more than the fullest line, and the cable is judged by it", () => {
@@ -37,6 +38,51 @@ test("a one-phase cable is rated with two loaded conductors and a three-phase on
   // Schneider Electrical Installation Guide 2018, table G21: 16 mm² Cu PVC, method C, columns 8 and 6.
   assert.equal(run({ L1: 40 }, 1).capacity.it, 85);
   assert.equal(run({ L1: 40, L2: 0, L3: 0 }, 1).capacity.it, 73);
+});
+
+/** 70 A behind a breaker of 80 A at a board with three phases: 85 A for two loaded conductors, 73 A for three. */
+const seventy = (fields, from = supply) => assessFeeder({ supply: from, lostPercent: 0 }, { id: "f", pf: 1, cable: cable(16, 10),
+  device: { curve: "B", inA: 80, breakingA: 10000, letThroughA2s: 30000 }, ...fields }, rules);
+
+test("one current from a three-phase board does not pass until the cable is stated as one-phase", () => {
+  const written = { amps: { L1: 70, L2: undefined, L3: undefined } };
+  const sent = JSON.parse(JSON.stringify(written));
+  assert.deepEqual(sent, { amps: { L1: 70 } });
+  for (const fields of [written, sent]) {
+    const result = seventy(fields);
+    assert.deepEqual(result.capacity.missing, ["feeder.phases"]);
+    assert.deepEqual(result.drop.missing, ["feeder.phases"]);
+    assert.match(result.capacity.reason, /phases: 1/);
+    assert.equal(result.drop.reason, result.capacity.reason);
+    assert.deepEqual([result.pass, result.ib, result.neutralA, result.to.supply.phases, result.to.lostPercent],
+      [null, null, null, undefined, undefined]);
+    const single = seventy({ ...fields, phases: 1 });
+    assert.deepEqual([single.capacity.it, single.pass, single.to.supply.phases], [85, true, 1]);
+    // Said to be three-phase, the cable needs the other two currents.
+    assert.deepEqual(seventy({ ...fields, phases: 3 }).capacity.missing, ["feeder.amps.L2", "feeder.amps.L3"]);
+  }
+});
+
+test("three currents need no phases, and two leave the third open", () => {
+  const three = seventy({ amps: { L1: 70, L2: 0, L3: 0 } });
+  assert.deepEqual([three.capacity.it, three.capacity.pass, three.to.supply.phases], [73, false, 3]);
+  assert.deepEqual(seventy({ phases: 3, amps: { L1: 70, L2: 0, L3: 0 } }), three);
+  assert.deepEqual(seventy({ amps: { L1: 70, L3: 0 } }).capacity.missing, ["feeder.amps.L2"]);
+});
+
+test("a one-phase supply settles the lines, and without its phases that is asked first", () => {
+  const { phases: _, ...open } = supply;
+  assert.equal(seventy({ amps: { L1: 70 } }, { ...supply, phases: 1 }).pass, true);
+  assert.deepEqual(seventy({ amps: { L1: 70 } }, open).capacity, { missing: ["from.supply.phases"] });
+  assert.equal(seventy({ phases: 1, amps: { L1: 70 } }, open).pass, true);
+});
+
+test("phases that contradict the supply or the currents are refused", () => {
+  const amps = { L1: 70 };
+  for (const [fields, from] of [[{ phases: 3, amps }, { ...supply, phases: 1 }], [{ phases: 1, amps: { L1: 70, L2: 0, L3: 0 } }],
+    ...[0, 2, "1", null, NaN].map(phases => [{ phases, amps }])]) {
+    assert.throws(() => seventy(fields, from), RangeError, JSON.stringify(fields));
+  }
 });
 
 test("the answer names what it leaves open", () => {

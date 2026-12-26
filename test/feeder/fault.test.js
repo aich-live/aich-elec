@@ -9,7 +9,7 @@ const rules = { ratings: iec, maxDropPercent: 5, cmin: 0.95 };
 const supply = { system: "TN-S", phases: 3, u0, lineVoltage: 400, ze: 0.35, prospectiveA: 6000 };
 const breaker = (curve, inA) => ({ curve, inA, breakingA: 10000, letThroughA2s: 30000 });
 const run = (feeder, from = { supply, lostPercent: 0 }) => assessFeeder(from,
-  { id: "f", amps: { L1: 10 }, pf: 1, ...feeder }, rules);
+  { id: "f", phases: 1, amps: { L1: 10 }, pf: 1, ...feeder }, rules);
 
 test("the loop along two boards is never below the complex sum", () => {
   const random = generator(23);
@@ -65,6 +65,10 @@ test("the 5 s count only for a cable that withstands the current so long", () =>
   const [good, bad] = [at(255), at(256)];
   assert.deepEqual([good.fault.seconds, good.fault.pass, bad.fault.pass, bad.pass], [5, true, false, false]);
   assert.ok(bad.fault.zs <= bad.fault.limit, "the loop alone would pass");
+  assert.match(bad.fault.reason, /^The loop is low enough\. .* too small/);
+  // A pass has no reason, nor has a loop that is itself too high.
+  const high = at(256, { lengthM: 90 }).fault;
+  assert.deepEqual([high.zs > high.limit, high.pass, "reason" in high, "reason" in good.fault], [true, false, false, false]);
   assert.equal(bad.fault.minimumMm2.toFixed(3), "4.003");
   // The declared let-through energy is another matter.
   assert.equal(bad.thermal.pass, true);
@@ -72,6 +76,15 @@ test("the 5 s count only for a cable that withstands the current so long", () =>
   assert.equal(at(256, { mm2: 6 }).fault.pass, false);
   const { fault } = at(256, { mm2: 6, cpcMm2: 6, lengthM: 45 });
   assert.deepEqual([fault.seconds, fault.pass], [5, true]);
+});
+
+test("a D breaker lets through 11 % more between its 5 s current and the magnetic threshold", () => {
+  const at = (curve, trip5sA) => run({ cable: { ...cable(4, 35), insulation: "XLPE", operatingC: 90 },
+    device: { ...breaker(curve, 32), trip5sA } }).fault;
+  assert.ok(Math.abs((at("D", 250).minimumMm2 / at("C", 250).minimumMm2) ** 2 - 1.11) < 1e-12);
+  // 327,184 A²s are 255.8 A for 5 s, and 242.8 A with 11 % more.
+  assert.deepEqual([at("C", 250).pass, at("D", 242).pass, at("D", 243).pass], [true, true, false]);
+  assert.match(at("D", 243).reason, /too small/);
 });
 
 test("a stated 5 s current changes nothing where the magnetic release acts", () => {

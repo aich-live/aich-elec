@@ -31,16 +31,21 @@ function compare(count, seed) {
   const figures = {};
   for (const meaning of ["nominal", "own", "power"]) {
     const [points, each] = [[], []];
+    let over = 0;
     for (const { ohms, loads, lines, drops } of all) {
       const exact = nodalDrop(ohms, loads, u0, meaning);
       drops.forEach((drop, k) => {
         const most = Math.max(...lines[k].map(line => exact[k][line]));
         points.push(drop.lostPercent - most);
-        lines[k].forEach(line => each.push(drop.lines[`L${line + 1}`].lostPercent - exact[k][line]));
+        for (const line of lines[k]) {
+          const { lostPercent } = drop.lines[`L${line + 1}`];
+          each.push(lostPercent - exact[k][line]);
+          if (lostPercent <= rules.maxDropPercent && exact[k][line] > rules.maxDropPercent) over++;
+        }
       });
     }
     figures[`${meaning}, points`] = rounded(row(points));
-    figures[`${meaning}, every line, points`] = rounded(row(each));
+    figures[`${meaning}, every line, points`] = { ...rounded(row(each)), "passes above the limit": over };
   }
   console.table(figures);
 }

@@ -6,11 +6,13 @@ import type { Cable, Circuit, Declared, Phase, Rules, Supply } from "../types.js
 
 export type Line = Exclude<Phase, "ABC">;
 type Alone = { [K in Line]: Readonly<Record<K, number>> }[Line];
-/** One value for each line of a cable: all three, or the only line of a one-phase cable. */
+/** One value for each line of a cable: all three, or the only line of a one-phase cable. Undefined is the same as absent. */
 export type Lines = Readonly<Record<Line, number>> | Alone;
 
 export interface Feeder {
   id: string;
+  /** Lines of the cable. A one-phase cable at a three-phase board states 1. Three stated currents need no `phases`. */
+  phases?: Supply["phases"];
   /** Current of each line at nominal voltage. A line of a three-phase cable without a load carries 0. */
   amps: Lines;
   /** Lagging power factor of each line, against the nominal voltage of that line. One number stands for every line. */
@@ -50,10 +52,11 @@ export interface FeederDrop {
 
 /**
  * On TN the loop is judged by the current that trips within `seconds`. If these are 5, both conductors must also have
- * `minimumMm2` to withstand that current so long. On TT the row is that of a circuit.
+ * `minimumMm2` to withstand that current so long, and `reason` tells if only that fails. On TT the row is that of a circuit.
  */
 export type FeederFault = Extract<CircuitRow["fault"], { zs: null }>
-  | { clause: string; seconds: number; ia: number; zs: number; limit: number; minimumMm2?: number; pass: boolean };
+  | { clause: string; seconds: number; ia: number; zs: number; limit: number; minimumMm2?: number; reason?: string;
+    pass: boolean };
 
 /** Something the verdict does not cover. `code` is stable and `text` is for display. */
 export interface OpenPoint {

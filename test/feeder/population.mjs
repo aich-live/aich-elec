@@ -65,7 +65,7 @@ export function* chains(count, seed = 11) {
     const { cables, loads, lines } = draw(random);
     const flows = lines.map((here, k) => flow(loads.slice(k), here));
     if (flows.some(({ amps }) => !Object.values(amps).some(Boolean))) continue;
-    const feeders = flows.map(({ amps, pf }, k) => ({ id: `f${k}`, amps, pf, cable: cables[k],
+    const feeders = flows.map(({ amps, pf }, k) => ({ id: `f${k}`, phases: lines[k].length, amps, pf, cable: cables[k],
       device: { curve: "B", inA: breakers[cables[k].mm2], breakingA: 10000, letThroughA2s: 30000 } }));
     const worst = greatest(feeders, lines);
     if (worst < 0.1 || worst > 5) continue;

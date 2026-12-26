@@ -2,26 +2,32 @@
 import sqrt from "@stdlib/math-base-special-sqrt";
 import { lineResistance } from "../criteria.js";
 import type { Cable, Declared } from "../types.js";
-import type { Line, LineLosses, Lines } from "./types.js";
+import type { Feeder, Line, LineLosses, Lines, Origin } from "./types.js";
 
 export const lineNames: readonly Line[] = ["L1", "L2", "L3"];
 const sin120 = sqrt(3) / 2;
 
-/** The lines of a cable. One stated line is a one-phase cable. Two are a three-phase cable with one still open. */
-export function linesOf(values: LineLosses | Declared<Lines> | undefined): readonly Line[] {
-  const stated = lineNames.filter(line => line in (values ?? {}));
-  return stated.length === 2 ? lineNames : stated;
-}
-
 export const valueAt = (values: number | LineLosses | Declared<Lines> | undefined, line: Line): number | undefined =>
   typeof values === "number" ? values : (values as LineLosses | undefined)?.[line];
+
+/** The lines with a current. JSON drops a field that is undefined, so that is the same as an absent one. */
+export const statedLines = (amps: Declared<Lines> | undefined): readonly Line[] =>
+  lineNames.filter(line => valueAt(amps, line) !== undefined);
+
+/** The lines of a cable, or none while they are unknown: one current can be a one-phase cable or the first of three. */
+export function linesOf({ supply }: Origin, f: Declared<Feeder>): readonly Line[] {
+  const stated = statedLines(f.amps);
+  const phases = supply.phases === 1 ? 1 : f.phases;
+  if (phases === 1) return stated;
+  return stated.length > 1 || (stated.length && phases === 3) ? lineNames : [];
+}
 
 /** `sin` is the sine of the angle by which the current lags its own line. */
 export interface Flow { line: Line; amps: number; pf: number; sin: number }
 
 /** An absent power factor gives NaN, which no caller reads: the needed fields are listed first. */
-export function flowsOf(amps: Declared<Lines>, pf: number | Declared<Lines> | undefined): Flow[] {
-  return linesOf(amps).map(line => {
+export function flowsOf(lines: readonly Line[], { amps, pf }: Declared<Feeder>): Flow[] {
+  return lines.map(line => {
     const factor = valueAt(pf, line) ?? NaN;
     return { line, amps: valueAt(amps, line)!, pf: factor, sin: sqrt(1 - factor * factor) };
   });

@@ -8,12 +8,14 @@ const cable = names => names.map(name => `feeder.cable.${name}`);
 const metal = cable(["material", "insulation", "mm2"]);
 const lines = path => ["L1", "L2", "L3"].map(line => `${path}.${line}`);
 
-function input({ system = "TN-S", method = "C", drop = { xOhmKm: 0.08 }, one, trip5sA, pf } = {}) {
+function input({ system = "TN-S", method = "C", drop = { xOhmKm: 0.08 }, one, supplied = 3, trip5sA, pf } = {}) {
   const amps = one ? { [one]: 31 } : { L1: 31, L2: 22, L3: 5 };
   return {
-    from: { supply: { system, phases: 3, u0: 230, lineVoltage: 400, prospectiveA: 6000,
-      ...(system === "TT" ? { ra: 41 } : { ze: 0.35 }) }, lostPercent: { L1: 0.4, L2: 0.9, L3: -0.1 } },
-    feeder: { id: "f", amps, pf: pf ?? Object.fromEntries(Object.keys(amps).map(line => [line, 0.9])),
+    from: { supply: { system, phases: supplied, u0: 230, lineVoltage: 400, prospectiveA: 6000,
+      ...(system === "TT" ? { ra: 41 } : { ze: 0.35 }) },
+      lostPercent: supplied === 1 ? { L1: 0.4 } : { L1: 0.4, L2: 0.9, L3: -0.1 } },
+    feeder: { id: "f", ...(one && supplied === 3 ? { phases: 1 } : {}), amps,
+      pf: pf ?? Object.fromEntries(Object.keys(amps).map(line => [line, 0.9])),
       device: { curve: "C", inA: 40, breakingA: 6000, letThroughA2s: 30000, ...(trip5sA ? { trip5sA } : {}) },
       cable: { material: "Cu", insulation: "PVC", method, mm2: 16, cpcMm2: 16, lengthM: 18, grouping: 1,
         ambientC: 30, operatingC: 70, drop, ...(method === "D1" ? { soilResistivity: 1.5 } : {}) },
@@ -28,7 +30,8 @@ function needs({ from, feeder }) {
   const reactive = "xOhmKm" in feeder.cable.drop;
   const amps = one ? [`feeder.amps.${one}`] : lines("feeder.amps");
   const pf = typeof feeder.pf === "number" ? ["feeder.pf"] : one ? [`feeder.pf.${one}`] : lines("feeder.pf");
-  const phases = one === "L1" ? [] : ["from.supply.phases"];
+  const stated = "phases" in feeder;
+  const phases = [...(stated ? ["feeder.phases"] : []), ...(stated && one === "L1" ? [] : ["from.supply.phases"])];
   return {
     capacity: [...phases, ...amps, ...(one ? [] : pf), "feeder.device.inA", ...metal,
       ...cable(["method", "grouping", "ambientC", ...(feeder.cable.method === "D1" ? ["soilResistivity"] : [])]),
@@ -64,7 +67,7 @@ function drop(value, path) {
 const run = ({ from, feeder, rules }) => assessFeeder(from, feeder, rules);
 
 const inputs = [{}, { one: "L1" }, { one: "L2" }, { system: "TT" }, { method: "D1" }, { pf: 0.9 }, { one: "L3", pf: 0.9 },
-  { trip5sA: 250 }, { one: "L1", system: "TT", drop: { mvPerAmpM: 2.8 } }].map(input);
+  { trip5sA: 250 }, { one: "L1", system: "TT", drop: { mvPerAmpM: 2.8 } }, { one: "L1", supplied: 1 }].map(input);
 
 test("every complete feeder passes", () => {
   // The one with trip5sA has a run too long for the magnetic release.
@@ -81,12 +84,8 @@ test("without any one field no feeder passes, and only the criteria that need it
     const needed = new Set(Object.values(expected).flat());
     for (const path of leaves(item)) {
       const field = path.join(".");
-      // Absent and undefined are the same, except that a cable is one-phase if it names one line.
-      const results = [run(change(item, path, undefined))];
-      if (field !== `feeder.amps.${Object.keys(item.feeder.amps)[0]}` || Object.keys(item.feeder.amps).length > 1) {
-        results.push(run(drop(item, path)));
-      }
-      for (const result of results) {
+      // Absent and undefined are the same.
+      for (const result of [run(change(item, path, undefined)), run(drop(item, path))]) {
         for (const name of criteria) {
           if (!expected[name].includes(field)) assert.deepEqual(result[name], whole[name], `${field} ${name}`);
           else assert.ok(result[name].missing.some(at => field === at || field.startsWith(at)), `${field} ${name}`);
@@ -164,7 +163,7 @@ test("invalid values are refused", () => {
     }
   }
   const at = (path, value) => () => run(change(base, path.split("."), value));
-  for (const [path, value] of [["feeder.amps", { L1: 0, L2: 0, L3: 0 }], ["feeder.amps", { L1: 0 }],
+  for (const [path, value] of [["feeder.amps", { L1: 0, L2: 0, L3: 0 }], ["feeder.phases", 1],
     ["feeder.amps", { L1: 1, N: 2 }], ["feeder.amps", { ABC: 3 }], ["feeder.amps", 5], ["feeder.amps", null],
     ["feeder.amps.L1", -1], ["feeder.pf", 0], ["feeder.pf", 1.01], ["feeder.pf", { L1: 1, L2: 1, L3: 1, N: 1 }],
     ["feeder.pf.L1", 0], ["feeder.pf", null], ["feeder.pf", "1"], ["from.supply.phases", 1], ["from.lostPercent", 2],
@@ -172,6 +171,7 @@ test("invalid values are refused", () => {
     ["from", null], ["feeder", null], ["rules", null], ["feeder.id", " "]]) {
     assert.throws(at(path, value), RangeError, `${path} ${JSON.stringify(value)}`);
   }
+  assert.throws(() => run(change(input({ one: "L1" }), ["feeder", "amps"], { L1: 0 })), RangeError);
   const single = change(input({ one: "L1" }), ["from", "supply", "phases"], 1);
   assert.throws(() => run(single), RangeError);
   assert.equal(run(change(single, ["from", "lostPercent"], { L1: 0.4 })).pass, true);

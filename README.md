@@ -190,34 +190,47 @@ Assesses one cable between two boards. Call it once for each cable, from the ori
 | Parameter | Meaning |
 | --- | --- |
 | from | `supply` of the board the cable starts at, and `lostPercent`: what each line has lost before it, in % of `u0` |
-| f | `id`, `amps` and `pf` of each line, `cable`, `device` with an optional `trip5sA`, and optional `rcd` |
+| f | `id`, `phases` of the cable, `amps` and `pf` of each line, `cable`, `device` with an optional `trip5sA`, and optional `rcd` |
 | rules | `ratings`, `cmin` and `maxDropPercent`, the limit from the origin |
 
 At the origin `lostPercent` is 0 and must be stated. After that, `to` of one answer is `from` of the next: its `supply`
 has the impedance `ze` at the far board, and its `lostPercent` the sum for each line. What could not be calculated is absent
 in `to`, so the next cable names it. A final circuit takes `to.supply` as its supply, and what is left of the limit:
 
-    assessCircuit(to.supply, circuit, { ...rules, maxDropPercent: rules.maxDropPercent - to.lostPercent.L1 })
+    const left = rules.maxDropPercent - to.lostPercent.L1;
+    const row = left > 0 ? assessCircuit(to.supply, circuit, { ...rules, maxDropPercent: left })
+      : { pass: false, reason: "The feeder uses the whole voltage drop." };
+
+With nothing left no circuit behind the feeder passes. A `maxDropPercent` of 0 or less is not a limit and raises `RangeError`,
+so test for it first. A single-phase circuit takes the loss of its own line, and a three-phase one the largest of the three.
 
 `capacity`, `drop`, `fault`, `thermal`, `breaking` and `pass` follow `assessCircuit`. Paths start with `from.`, `feeder.` or
 `rules.`. A row with `missing` can have a `reason`.
 
 - `amps` has one value for a one-phase cable, on the line it is connected to, or `L1`, `L2` and `L3`. A line of a three-phase
   cable without a load has 0. The board behind a one-phase cable has only L1, as every one-phase supply.
-- `pf` has the same shape, or is one number for every line. It is the lagging angle to the nominal voltage of the line,
+- At a three-phase board a one-phase cable must state `phases: 1`. With one current and no `phases` the capacity and the drop are missing
+  `feeder.phases`: a three-phase cable whose other currents are undefined looks the same, also after JSON, and carries less.
+- `pf` has the same shape, or is one number for every line. It is always taken as lagging, so a leading power factor, such as that of a
+  capacitor bank, cannot be stated. Its angle is that to the nominal voltage of the line,
   and `amps` is the current at nominal voltage. The sum of the currents behind the cable, each at its angle, gives both.
 - `drop.lines` has `volts` between line and neutral, `vdPercent` of this cable and `lostPercent` from the origin.
   `drop.worst` names the line that has lost most, and the limit applies to it. A lightly loaded line can lose less than nothing,
   because the current in the neutral raises its voltage.
 - **Loads of constant power lose more.** Electronic power supplies and inverter motors draw more current as the voltage
-  falls. In 20,000 synthetic chains with a drop of up to 5 % it was up to 0.41 points of nominal voltage higher than calculated.
+  falls. In 20,000 synthetic chains with a drop of up to 5 % it was up to 0.41 points of nominal voltage higher than calculated, so a pass
+  close to the limit can be over it: 189 of 98,228 lines passed at 5 % and lost more.
 - `neutralA` is the current in the neutral. It can be higher than that of the fullest line: 40 A at pf 0.8 on L1 with 40 A at
   pf 1 on L2 gives 59.9 A. `ib` is the larger of the two, and the cable and the breaker are judged by it.
 - On TN a distribution circuit has 5 s to disconnect ([ABB, page 17][five]). A loop low enough for the magnetic release
   passes. A higher one is judged by `trip5sA`, the current at the upper edge of the maker's curve at 5 s. Both conductors must withstand
-  that current for 5 s (`fault.minimumMm2`), which `letThroughA2s` does not cover. ABB gives the formula for times up to 5 s ([page 51][heated]). That a
-  thermal release lets through no more energy at a higher current is this library's own derivation from the heating of its bimetal.
-  Without `trip5sA` the row is missing `feeder.device.trip5sA`, not failed. A `trip5sA` of 1.45 × `inA` or less raises `RangeError`.
+  that current for 5 s (`fault.minimumMm2`), which `letThroughA2s` does not cover. ABB gives the formula for times up to 5 s ([page 51][heated]).
+  If only the size fails, `fault.reason` says so.
+- At a higher current, up to the magnetic threshold, a breaker trips sooner but can let through more energy. Read from the curves that
+  [Siemens prints on pages 69 and 70][curves] it is up to 3 % more for C, which is not added, and 10 to 11 % more for D. D is judged
+  with 11 % more. Curves of other makers can differ.
+- Without `trip5sA` a loop too high for the magnetic release is missing `feeder.device.trip5sA`, not failed. A `trip5sA` of
+  1.45 × `inA` or less raises `RangeError`.
 - `zs` adds the impedance of line and protective conductor, with the reactance of both, to `ze` as plain numbers. The sum
   is never below the one of complex numbers. A higher impedance is not safe for a breaking capacity, so `prospectiveA`
   goes on unchanged from the origin, where it is highest.
@@ -462,9 +475,11 @@ console.log(open.map(({ code }) => code).join());
 const sockets = { id: "sockets", loads: [{ phase: "L1", amps: 16, pf: 1 }],
   cable: { ...wire, mm2: 2.5, cpcMm2: 2.5, lengthM: 15 },
   device: { curve: "B", inA: 16, breakingA: 6000, letThroughA2s: 13225 } };
-const left = { ...rules, maxDropPercent: rules.maxDropPercent - to.lostPercent.L1 };
-const row = assessCircuit(to.supply, sockets, left);
-console.log(row.drop.vdPercent.toFixed(2), left.maxDropPercent.toFixed(2), row.fault.zs.toFixed(3), row.pass);
+const left = rules.maxDropPercent - to.lostPercent.L1;
+if (left > 0) {
+  const row = assessCircuit(to.supply, sockets, { ...rules, maxDropPercent: left });
+  console.log(row.drop.vdPercent.toFixed(2), left.toFixed(2), row.fault.zs.toFixed(3), row.pass);
+} else console.log("The feeder uses the whole voltage drop.");
 ```
 
 ```text
@@ -505,6 +520,9 @@ percentage of the drop itself makes much of a small one. The result depends on w
 | The declared amperes at that angle to the voltage at their own board | −0.06 to +0.11 | −0.08 to +0.17 |
 | Constant power: the watts and vars at nominal voltage | −0.33 to +0.01 | −0.41 to +0.06 |
 
+Of the 98,228 lines of the 20,000 chains (`node bench/feeders.mjs 20000 77`) all that pass at 5 % also hold it with the declared amperes. With the
+angle to the voltage at their own board 7 lose more than 5 %, and with constant power 189.
+
 The first row is never negative, because the part of the drop in phase with the voltage, which IEC 60364-5-52 Annex G takes, is
 never below the difference of the magnitudes. On 20 of the chains with 43 boards the nodal solution agrees with the three-phase power
 flow of pandapower 3.5.6 within 0.00001 points, once each load there is adjusted to its declared current and also with constant power
@@ -542,7 +560,7 @@ one at 2.91 % loses 3 %. Results between these values and the limit pass here an
 
 A feeder is one radial cable with its own neutral. L1, L2 and L3 must follow each other in this order: with the order
 reversed and unequal power factors the neutral current is another one. The heat of the neutral as a fourth loaded conductor is
-not counted: at pf 0.8 to 1 it equals up to 6 % more current in all three lines. No demand factor is applied: state the currents the cable is meant to carry.
+not counted: at pf 0.8 to 1 it equals up to 6.5 % more current in all three lines. No demand factor is applied: state the currents the cable is meant to carry.
 
 For 2.5 mm² Cu single-phase lighting at unity pf, [G30][drop] gives
 `drop: { mvPerAmpM: 19 }`. Tabulated drop requires a coefficient already
@@ -554,6 +572,9 @@ from 25 to 240 mm² also [HES][hes]. They agree at every size. An area that the 
 takes the greatest product of resistance and area in the table: 19.35 Ω·mm²/km for Cu and 32.05 for Al.
 Flexible conductors of class 5 have up to 10 % more resistance, in both makers' tables 13.3 instead of 12.1 Ω/km at 1.5 mm². They are not
 covered: a cord reads low in drop and fault loop, as `checkCircuit` states, and only `assessFeeder` names it.
+Skin and proximity effect are not covered either, so copper above 185 mm² reads low. [alfanar][alfanar] prints AC resistances of single-core
+PVC cables at 70 °C and 60 Hz that are up to 3.2 % above the calculated ones at 185 mm², 5.5 % at 240 mm² and 8.5 % at 300 mm². Both effects
+grow with about the square of the frequency, which gives 2, 4 and 6 % at 50 Hz. The built-in ratings end at 70 mm².
 [Table 6.14.1b][alpha] gives temperature coefficients of 0.00393 for IACS Cu and 0.00403 for AAC per °C.
 G30 uses rounded coefficients. At 90 °C the calculation gives about 18.90, 1.009 and
 0.592 V/A/km for the G32 branch, G31 running motor and G32 feeder respectively.
@@ -601,6 +622,8 @@ The @stdlib square root dependency uses Apache-2.0.
 [tn]: https://www.electrical-installation.org/enwiki/TN_system_-_Principle
 [tt]: https://www.electrical-installation.org/enwiki/TT_system_-_Principle
 [five]: https://library.e.abb.com/public/32aa7684881542b4b206969ca5298243/1SDC007102G0202.pdf#page=19
+[curves]: https://cache.industry.siemens.com/dl/files/792/45302792/att_1328163/v1/MAN_L1V30914799-04_en_en-US.pdf#page=71
+[alfanar]: https://www.alfanar.com/catalogs/cables_wires/LV_power_cables.pdf
 [protected]: https://library.e.abb.com/public/32aa7684881542b4b206969ca5298243/1SDC007102G0202.pdf#page=34
 [heated]: https://library.e.abb.com/public/32aa7684881542b4b206969ca5298243/1SDC007102G0202.pdf#page=53
 [drop]: https://www.electrical-installation.org/enwiki/Calculation_of_voltage_drop_in_steady_load_conditions

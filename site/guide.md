@@ -20,7 +20,7 @@ Doubling the length doubles the drop. Doubling the cross-section in mm² halves 
 ## Follow the feeders
 
 Assess the cables between boards from the origin outwards with `assessFeeder`, and give each answer's `to` to the next cable.
-State the current and power factor of each line. The [garden house example](./examples.md#garden-house-behind-a-feeder) ends
+State the current and power factor of each line, and `phases: 1` for a one-phase cable from a three-phase board. The [garden house example](./examples.md#garden-house-behind-a-feeder) ends
 with a circuit that gets the rest of the voltage drop. Read `open` for what a pass leaves out.
 
 ## Read the result

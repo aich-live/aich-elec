@@ -2,7 +2,7 @@
 import { conventional } from "../data/protection.js";
 import type { Declared } from "../types.js";
 import { nonnegative, positive, validate, validateRated } from "../validate.js";
-import { lineNames, linesOf, valueAt } from "./lines.js";
+import { lineNames, linesOf, statedLines, valueAt } from "./lines.js";
 import type { Feeder, FeederRules, Line, LineLosses, Lines, Origin } from "./types.js";
 
 function object(value: unknown, name: string): void {
@@ -14,25 +14,32 @@ function each(
   values: LineLosses | Declared<Lines>, allowed: readonly Line[], name: string, check: (value: number, name: string) => void,
 ): void {
   object(values, name);
-  for (const key of Object.keys(values)) {
-    const line = allowed.find(item => item === key);
-    if (!line) throw new RangeError(name);
-    const value = valueAt(values, line);
-    if (value !== undefined) check(value, name);
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined) continue;
+    if (!allowed.some(line => line === key)) throw new RangeError(name);
+    check(value, name);
   }
 }
 
-function amps(f: Declared<Feeder>, allowed: readonly Line[]): void {
+/** A one-phase supply has no three-phase cable, and a one-phase cable has one line. */
+function phases({ supply }: Origin, f: Declared<Feeder>): void {
+  if (f.phases === undefined) return;
+  if (f.phases !== 1 && (f.phases !== 3 || supply.phases === 1)) throw new RangeError("phases");
+}
+
+function amps(from: Origin, f: Declared<Feeder>, allowed: readonly Line[]): void {
   if (f.amps === undefined) return;
   each(f.amps, allowed, "amps", nonnegative);
-  const values = linesOf(f.amps).map(line => valueAt(f.amps, line));
+  if (f.phases === 1 && statedLines(f.amps).length > 1) throw new RangeError("amps");
+  const values = linesOf(from, f).map(line => valueAt(f.amps, line));
   if (values.length && values.every(value => value === 0)) throw new RangeError("amps");
 }
 
-function powerFactor(f: Declared<Feeder>, allowed: readonly Line[]): void {
+function powerFactor(from: Origin, f: Declared<Feeder>, allowed: readonly Line[]): void {
   const factor = (value: number): void => { positive(value, "pf", 1); };
+  const lines = linesOf(from, f);
   if (typeof f.pf === "number") factor(f.pf);
-  else if (f.pf !== undefined) each(f.pf, f.amps ? linesOf(f.amps) : allowed, "pf", factor);
+  else if (f.pf !== undefined) each(f.pf, lines.length ? lines : allowed, "pf", factor);
 }
 
 function lost({ lostPercent }: Origin, allowed: readonly Line[]): void {
@@ -51,8 +58,9 @@ export function validateFeeder(from: Origin, f: Declared<Feeder>, rules: Declare
   validate(from.supply, { id, cable, device, rcd }, rules, "declared");
   validateRated(cable, rules.ratings);
   const allowed: readonly Line[] = from.supply.phases === 1 ? ["L1"] : lineNames;
-  amps(f, allowed);
-  powerFactor(f, allowed);
+  phases(from, f);
+  amps(from, f, allowed);
+  powerFactor(from, f, allowed);
   lost(from, allowed);
   const { inA, trip5sA } = device ?? {};
   if (trip5sA === undefined) return;
