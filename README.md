@@ -210,7 +210,7 @@ in `to`, so the next cable names it. A final circuit takes `to.supply` as its su
   pf 1 on L2 gives 59.9 A. `ib` is the larger of the two, and the cable and the breaker are judged by it.
 - On TN a distribution circuit has 5 s to disconnect ([ABB, page 17][five]). A loop low enough for the magnetic release
   passes. A higher one is judged by `trip5sA`, the current at the upper edge of the maker's curve at 5 s. Both conductors must withstand
-  that current for 5 s (`fault.minimumMm2`), which `letThroughA2s` does not cover ([ABB, page 51][five]). Without `trip5sA` the row
+  that current for 5 s (`fault.minimumMm2`), which `letThroughA2s` does not cover ([ABB, page 51][heated]). Without `trip5sA` the row
   is missing `feeder.device.trip5sA`, not failed. A `trip5sA` of 1.45 × `inA` or less raises `RangeError`.
 - `zs` adds the impedance of line and protective conductor, with the reactance of both, to `ze` as plain numbers. The sum
   is never below the one of complex numbers. A higher impedance is not safe for a breaking capacity, so `prospectiveA`
@@ -505,7 +505,7 @@ flow of pandapower 3.5.6 within 0.00001 points, once each load there is adjusted
 
 The [fault tests](https://github.com/aich-live/aich-elec/blob/main/test/feeder/fault.test.js) compare the loop along two boards with a
 complex sum for 5,000 pairs of cables and any angle of the source impedance. It is never lower. ABB's 95 mm² feeder with a 5 s current of
-2,400 A is protected at its printed 93 m and not at 200 m ([page 32][five]).
+2,400 A is protected at its printed 93 m and not at 200 m ([page 32][protected]).
 [Field tests](https://github.com/aich-live/aich-elec/blob/main/test/feeder/needs.test.js) remove each field in turn: no feeder passes without
 one that it needs.
 
@@ -593,6 +593,8 @@ The @stdlib square root dependency uses Apache-2.0.
 [tn]: https://www.electrical-installation.org/enwiki/TN_system_-_Principle
 [tt]: https://www.electrical-installation.org/enwiki/TT_system_-_Principle
 [five]: https://library.e.abb.com/public/32aa7684881542b4b206969ca5298243/1SDC007102G0202.pdf#page=19
+[protected]: https://library.e.abb.com/public/32aa7684881542b4b206969ca5298243/1SDC007102G0202.pdf#page=34
+[heated]: https://library.e.abb.com/public/32aa7684881542b4b206969ca5298243/1SDC007102G0202.pdf#page=53
 [drop]: https://www.electrical-installation.org/enwiki/Calculation_of_voltage_drop_in_steady_load_conditions
 [heat]: https://www.electrical-installation.org/enwiki/Verification_of_the_withstand_capabilities_of_cables_under_short-circuit_conditions
 [sizing]: https://www.electrical-installation.org/enwiki/Worked_example_of_cable_calculation
