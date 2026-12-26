@@ -84,7 +84,7 @@ Invalid ranges, mixed phases, missing demand factors and unsupported ratings rai
 
 **Flexible cables read low.** The resistance is that of solid and stranded conductors. A cord to a cooker or a charger usually has a
 flexible conductor (IEC 60228 class 5) with up to 10 % more. Its drop, `r1` and `r2` then read up to 9 % too low, and `circuitLimits` gives
-a run up to 10 % too long. No field states the class, so nothing refuses or marks such a cable. The maker's `mvPerAmpM` corrects the
+a run up to 10 % too long. No field states the class, so nothing refuses or marks such a cable. Only `assessFeeder` names it, in `open`. The maker's `mvPerAmpM` corrects the
 drop, but not `r1`, `r2` and `zs`. This holds for every function that takes a `Cable`.
 
 ### checkBoard
@@ -215,8 +215,9 @@ in `to`, so the next cable names it. A final circuit takes `to.supply` as its su
   pf 1 on L2 gives 59.9 A. `ib` is the larger of the two, and the cable and the breaker are judged by it.
 - On TN a distribution circuit has 5 s to disconnect ([ABB, page 17][five]). A loop low enough for the magnetic release
   passes. A higher one is judged by `trip5sA`, the current at the upper edge of the maker's curve at 5 s. Both conductors must withstand
-  that current for 5 s (`fault.minimumMm2`), which `letThroughA2s` does not cover ([ABB, page 51][heated]). Without `trip5sA` the row
-  is missing `feeder.device.trip5sA`, not failed. A `trip5sA` of 1.45 × `inA` or less raises `RangeError`.
+  that current for 5 s (`fault.minimumMm2`), which `letThroughA2s` does not cover. ABB gives the formula for times up to 5 s ([page 51][heated]). That a
+  thermal release lets through no more energy at a higher current is this library's own derivation from the heating of its bimetal.
+  Without `trip5sA` the row is missing `feeder.device.trip5sA`, not failed. A `trip5sA` of 1.45 × `inA` or less raises `RangeError`.
 - `zs` adds the impedance of line and protective conductor, with the reactance of both, to `ze` as plain numbers. The sum
   is never below the one of complex numbers. A higher impedance is not safe for a breaking capacity, so `prospectiveA`
   goes on unchanged from the origin, where it is highest.
@@ -226,9 +227,10 @@ in `to`, so the next cable names it. A final circuit takes `to.supply` as its su
 | code | Listed for | Meaning |
 | --- | --- | --- |
 | `selectivity` | every cable | Whether only the nearest breaker trips is not checked |
-| `simultaneous-currents` | three lines | The drop holds for these currents together. With another line switched off a line can lose more |
+| `simultaneous-currents` | three lines | The drop holds for these currents together. With another line switched off a line can lose more. The largest over the seven combinations of loaded lines covers every smaller load at the same power factors |
 | `equal-neutral` | three lines | The neutral has the section of the lines |
 | `harmonics` | three lines | Harmonic currents are not calculated. From a third harmonic of 15 % the cable carries less |
+| `flexible-conductor` | `xOhmKm` | A flexible cable has up to 10 % more resistance, as under `checkCircuit` |
 | `zero-reactance` | `xOhmKm: 0` | The reactance is left out, so drop and fault loop read low |
 
 ### Input types and rating providers
@@ -467,7 +469,7 @@ console.log(row.drop.vdPercent.toFixed(2), left.maxDropPercent.toFixed(2), row.f
 
 ```text
 L1 2.07 35.1 0.353 true
-selectivity,simultaneous-currents,equal-neutral,harmonics
+selectivity,simultaneous-currents,equal-neutral,harmonics,flexible-conductor
 1.85 2.93 0.619 true
 ```
 <!-- #endregion worked -->
@@ -551,7 +553,7 @@ from 0.5 to 300 mm² [LAPP][lapp] and [Bayka][bayka], for Al from 10 to 300 mm²
 from 25 to 240 mm² also [HES][hes]. They agree at every size. An area that the makers do not list, such as Al below 10 mm²,
 takes the greatest product of resistance and area in the table: 19.35 Ω·mm²/km for Cu and 32.05 for Al.
 Flexible conductors of class 5 have up to 10 % more resistance, in both makers' tables 13.3 instead of 12.1 Ω/km at 1.5 mm². They are not
-covered, and nothing marks them: a cord reads low in drop and fault loop, as `checkCircuit` states.
+covered: a cord reads low in drop and fault loop, as `checkCircuit` states, and only `assessFeeder` names it.
 [Table 6.14.1b][alpha] gives temperature coefficients of 0.00393 for IACS Cu and 0.00403 for AAC per °C.
 G30 uses rounded coefficients. At 90 °C the calculation gives about 18.90, 1.009 and
 0.592 V/A/km for the G32 branch, G31 running motor and G32 feeder respectively.

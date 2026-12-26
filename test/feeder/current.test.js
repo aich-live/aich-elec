@@ -41,9 +41,9 @@ test("a one-phase cable is rated with two loaded conductors and a three-phase on
 
 test("the answer names what it leaves open", () => {
   const codes = result => result.open.map(({ code }) => code);
-  assert.deepEqual(codes(run({ L1: 40 }, 1)), ["selectivity"]);
+  assert.deepEqual(codes(run({ L1: 40 }, 1)), ["selectivity", "flexible-conductor"]);
   const three = run({ L1: 40, L2: 10, L3: 0 }, 1);
-  assert.deepEqual(codes(three), ["selectivity", "simultaneous-currents", "equal-neutral", "harmonics"]);
+  assert.deepEqual(codes(three), ["selectivity", "simultaneous-currents", "equal-neutral", "harmonics", "flexible-conductor"]);
   for (const { text } of three.open) assert.ok(text.length > 40 && text.endsWith("."));
   assert.equal(three.pass, true);
 });
@@ -52,6 +52,25 @@ test("a reactance declared as 0 is named, and it takes 8.7 % off the drop of 35 
   const at = xOhmKm => run({ L1: 40 }, 0.8, 50, 35, { xOhmKm });
   assert.deepEqual([at(0), at(0.08)].map(({ open }) => open.some(({ code }) => code === "zero-reactance")), [true, false]);
   assert.equal((100 - 100 * at(0).drop.lostPercent / at(0.08).drop.lostPercent).toFixed(1), "8.7");
+});
+
+test("the seven combinations of loaded lines cover every smaller load at the same power factors", () => {
+  const random = generator(31);
+  let pairs = 0;
+  for (let i = 0; i < 300; i++) {
+    const amps = names.map(() => 1 + 60 * random());
+    const pf = Object.fromEntries(names.map(name => [name, 0.5 + 0.5 * random()]));
+    const at = shares => {
+      const { drop, ib } = run(Object.fromEntries(names.map((name, k) => [name, amps[k] * shares[k]])), pf, 200, 70);
+      return [ib, ...names.map(name => drop.lines[name].volts)];
+    };
+    const states = [1, 2, 3, 4, 5, 6, 7].map(on => at(names.map((_, k) => on >> k & 1)));
+    const most = states[0].map((_, k) => Math.max(...states.map(state => state[k])));
+    // Bits 3, 5 and 6 are two lines on, which all together and each alone do not cover.
+    if ([2, 4, 5].some(k => Math.max(...states[k].slice(1)) >= Math.max(...most.slice(1)))) pairs++;
+    for (let j = 0; j < 20; j++) at(names.map(() => random())).forEach((value, k) => assert.ok(value <= most[k] * (1 + 1e-12)));
+  }
+  assert.ok(pairs > 0, "two lines on can be the worst");
 });
 
 test("a line without its neighbours loses more, as the answer says", () => {

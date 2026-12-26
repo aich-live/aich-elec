@@ -57,7 +57,7 @@ export type FeederFault = Extract<CircuitRow["fault"], { zs: null }>
 
 /** Something the verdict does not cover. `code` is stable and `text` is for display. */
 export interface OpenPoint {
-  code: "selectivity" | "simultaneous-currents" | "equal-neutral" | "harmonics" | "zero-reactance";
+  code: "selectivity" | "simultaneous-currents" | "equal-neutral" | "harmonics" | "flexible-conductor" | "zero-reactance";
   text: string;
 }
 

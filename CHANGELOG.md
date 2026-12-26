@@ -35,8 +35,8 @@
   impedance of the fault loop.
 - Judge the capacity of a feeder by the larger of its fullest line and its neutral, which can carry more.
 - Give a feeder on TN 5 s to disconnect if the breaker's 5 s current is declared as `trip5sA` and the cable withstands it so long.
-- List in `open` what a feeder's verdict leaves out: selectivity, other states of the loads, a smaller neutral, harmonics
-  and a reactance declared as 0.
+- List in `open` what a feeder's verdict leaves out: selectivity, other states of the loads, a smaller neutral, harmonics,
+  flexible conductors and a reactance declared as 0.
 - Add an optional `reason` to `Missing`.
 - State in the limits that loads of constant power lose more than the calculated drop, in circuits as in feeders.
 - Apart from the conductor resistance, keep every result of the other functions unchanged, bit for bit.

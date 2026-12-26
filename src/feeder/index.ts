@@ -26,6 +26,9 @@ const threeLines: readonly OpenPoint[] = [selectivity, { code: "simultaneous-cur
   text: "The neutral is taken to have the section of the lines. A smaller neutral is not covered." }, { code: "harmonics",
   text: "Harmonic currents are not calculated. From a third harmonic of 15 % of the line current the cable carries "
     + "0.86 of its capacity, and above 33 % the neutral carries more than a line." }];
+const flexible: OpenPoint = { code: "flexible-conductor",
+  text: "The resistance is that of solid and stranded conductors. A flexible cable (IEC 60228 class 5) has up to 10 % more, "
+    + "so its drop and fault loop read low." };
 const zeroReactance: OpenPoint = { code: "zero-reactance",
   text: "The reactance of the cable is declared as 0, so the drop and the fault loop read low. At 35 mm² and a power factor of "
     + "0.8 the drop is 8.7 % too low." };
@@ -34,7 +37,8 @@ const zeroReactance: OpenPoint = { code: "zero-reactance",
 function openPoints(f: Declared<Feeder>): readonly OpenPoint[] {
   const points = linesOf(f.amps).length === 3 ? threeLines : [selectivity];
   const drop = f.cable?.drop;
-  return drop && "xOhmKm" in drop && drop.xOhmKm === 0 ? [...points, zeroReactance] : points;
+  if (!drop || !("xOhmKm" in drop)) return points;
+  return drop.xOhmKm === 0 ? [...points, flexible, zeroReactance] : [...points, flexible];
 }
 
 /** Losses of every line, or the fields they need. */
@@ -98,7 +102,7 @@ function faultOf(all: Given): FeederFault | Missing {
   }
   const ia = Math.min(row.ia, trip5sA);
   const limit = positive(rules.cmin! * s.u0! / ia, "loop limit");
-  // A thermal release lets through no more energy at a higher current, so `ia` for 5 s is the most the cable takes.
+  // A thermal release trips after t = τ·ln(I²/(I² - I0²)), so I²t falls as I rises: `ia` for 5 s is the most the cable takes.
   const heated = { ...c, device: { ...c.device, letThroughA2s: 5 * ia * ia } } as Circuit;
   const { minimumMm2, pass } = thermalRow(heated);
   return { ...row, seconds: 5, ia, limit, minimumMm2, pass: row.zs <= limit && pass };
