@@ -21,8 +21,8 @@ const selectivity: OpenPoint = { code: "selectivity",
   text: "Whether only the nearest breaker trips is not checked. Above the magnetic threshold of the breaker before this "
     + "cable only its maker's selectivity tables can tell." };
 const threeLines: readonly OpenPoint[] = [selectivity, { code: "simultaneous-currents",
-  text: "The drop holds for these currents flowing together. A line can lose more while another is switched off, so "
-    + "assess those states as well and take the largest." }, { code: "equal-neutral",
+  text: "The drop holds for these currents flowing together. A line can lose more while another, or a part of its loads, is "
+    + "switched off, so assess those states as well and take the largest." }, { code: "equal-neutral",
   text: "The neutral is taken to have the section of the lines. A smaller neutral is not covered." }, { code: "harmonics",
   text: "Harmonic currents are not calculated. From a third harmonic of 15 % of the line current the cable carries "
     + "0.86 of its capacity, and above 33 % the neutral carries more than a line." }];

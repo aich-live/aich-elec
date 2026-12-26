@@ -227,7 +227,7 @@ in `to`, so the next cable names it. A final circuit takes `to.supply` as its su
 | code | Listed for | Meaning |
 | --- | --- | --- |
 | `selectivity` | every cable | Whether only the nearest breaker trips is not checked |
-| `simultaneous-currents` | three lines | The drop holds for these currents together. With another line switched off a line can lose more. The largest over the seven combinations of loaded lines covers every smaller load at the same power factors |
+| `simultaneous-currents` | three lines | The drop holds for these currents together. With another line switched off a line can lose more. The largest over the seven combinations of loaded lines covers every smaller load at the same power factors. A line whose loads differ in power factor needs more states: a motor alone can raise the drop of its neighbour where the motor with a heater does not |
 | `equal-neutral` | three lines | The neutral has the section of the lines |
 | `harmonics` | three lines | Harmonic currents are not calculated. From a third harmonic of 15 % the cable carries less |
 | `flexible-conductor` | `xOhmKm` | A flexible cable has up to 10 % more resistance, as under `checkCircuit` |

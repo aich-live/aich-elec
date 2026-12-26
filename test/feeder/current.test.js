@@ -73,6 +73,14 @@ test("the seven combinations of loaded lines cover every smaller load at the sam
   assert.ok(pairs > 0, "two lines on can be the worst");
 });
 
+test("a motor without the heater on its line can raise a neighbour's drop above the seven combinations", () => {
+  // 20 A at pf 0.6 with 20 A at pf 1 are 32 A active and 16 A lagging: 35.78 A at pf 0.894.
+  const [both, pf] = [Math.hypot(32, 16), 32 / Math.hypot(32, 16)];
+  const lost = (l1, l3, factor) => run({ L1: l1, L2: 0, L3: l3 }, { L1: 1, L2: 1, L3: factor }, 63).drop.lostPercent;
+  const seven = Math.max(lost(40, both, pf), lost(40, 0, 1), lost(0, both, pf));
+  assert.ok(lost(40, 20, 0.6) > 1.05 * seven);
+});
+
 test("a line without its neighbours loses more, as the answer says", () => {
   const together = run({ L1: 40, L2: 40, L3: 40 }, 1).drop.lines.L1.volts;
   const alone = run({ L1: 40, L2: 0, L3: 0 }, 1).drop.lines.L1.volts;
