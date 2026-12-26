@@ -63,8 +63,8 @@ test("Schneider Electrical Installation Guide G53 example, 4 mm² Cu XLPE and iC
 test("TN hot loop, resistive drop, equal breaking capacity and independent failures", () => {
   const row = run();
   assert.ok(row.pass);
-  close(row.zs, 0.67247392);
-  close(row.drop.volts, 3.5435544);
+  close(row.zs, 0.6668743);
+  close(row.drop.volts, 3.546426);
   assert.equal(row.thermal.minimumMm2, 1);
   assert.equal(run({}, { cpcMm2: 0.75 }).thermal.cpc, false);
   assert.equal(run({}, { mm2: 1.5 }, { prospectiveA: 6001 }).breaking.pass, false);
@@ -148,14 +148,15 @@ test("three-phase reactive drop includes the quadrature component", () => {
   const loads = [{ phase: "ABC", amps: 10, pf: 0.8 }];
   const row = run({ loads }, { drop: { xOhmKm: 0.1 } });
   // 8 A active and 6 A reactive give about 1.4294 V per conductor.
-  close(row.drop.volts, 2.4758311137645257);
+  close(row.drop.volts, 2.4778206166041317);
 });
 
 test("material determines resistance even with obsolete declarations", () => {
   for (const [material, rho20] of [["Cu", 1.72e-8], ["Al", 0.01851]]) {
     const row = run({}, { material, lengthM: 300, rho20, alpha: 0.00393 });
     assert.equal(row.drop.pass, false);
-    close(row.r1, 120 * (material === "Cu" ? 0.01851 * 1.1965 : 0.02941 * 1.2015));
+    // 300 m of 2.5 mm²: 7.41 Ω/km for Cu, and 32.05 / 2.5 for Al, which has no table value at this size.
+    close(row.r1, 0.3 * (material === "Cu" ? 7.41 * 1.1965 : 12.82 * 1.2015));
   }
 });
 
@@ -176,7 +177,7 @@ test("7 kW oven on B16 fails at full current despite board diversity", () => {
   const board = checkBoard(supply, [oven], rules);
   const row = board.rows[0];
   close(row.ib, 7000 / 230);
-  close(row.drop.volts, 3.5435544 * 7000 / 2300);
+  close(row.drop.volts, 3.546426 * 7000 / 2300);
   assert.equal(row.capacity.pass, false);
   assert.equal(board.pass, false);
   close(board.totalVA, 3500);
@@ -255,15 +256,15 @@ test("R/X estimates compared with G30 coefficients at 90 C within 2% of rounded 
 
 test("R/X motor estimate compared with the G31 running total", () => {
   const volts = hotDrop(35, "ABC", 100, 50, 0.8);
-  close(volts, 5.087696547801925);
+  close(volts, 5.044787809812865);
   assert.ok(Math.abs(10 + volts - 15) < 0.1);
 });
 
 test("R/X estimate for the G32 geometry with a line-neutral feeder contribution", () => {
   const feeder = hotDrop(70, "ABC", 150, 50, 1);
   const branch = hotDrop(2.5, "L1", 20, 20, 1);
-  close(feeder, 4.380004081861308);
-  close(branch, 7.55267232);
+  close(feeder, 4.439161349309463);
+  close(branch, 7.5587928);
   assert.ok(Math.abs(branch + feeder / Math.sqrt(3) - 10.1) < 0.05);
 });
 

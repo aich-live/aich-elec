@@ -2,19 +2,17 @@
 // R/X drop and fault loop use at least the insulation operating temperature.
 import sqrt from "@stdlib/math-base-special-sqrt";
 import { buriedMethods } from "./data/buried.js";
-import { materials } from "./data/materials.js";
+import { ohmKm } from "./data/materials.js";
 import { conventional, magnetic, magneticSeconds, thermal, touchLimit } from "./data/protection.js";
 import type { Cable, Circuit, Load, Phase, RatingFactors, Rules, Supply } from "./types.js";
 import { positive } from "./validate.js";
 
-/** Resistance of the whole run times its area, in Ω·mm². */
-function hot(c: Cable): number {
-  const { rho20, alpha } = materials[c.material];
-  const temperature = Math.max(c.operatingC, c.insulation === "PVC" ? 70 : 90);
-  return positive(rho20 * (1 + alpha * (temperature - 20)) * c.lengthM, "resistance");
+/** Resistance of one conductor of the run in Ω, at the operating temperature or that of the insulation if higher. */
+function resistance({ material, insulation, operatingC, lengthM }: Cable, mm2: number): number {
+  return ohmKm(material, mm2, Math.max(operatingC, insulation === "PVC" ? 70 : 90)) * lengthM / 1000;
 }
-export const lineResistance = (c: Cable): number => positive(hot(c) / c.mm2, "r1");
-export const protectiveResistance = (c: Cable): number => positive(hot(c) / c.cpcMm2, "r2");
+export const lineResistance = (c: Cable): number => positive(resistance(c, c.mm2), "r1");
+export const protectiveResistance = (c: Cable): number => positive(resistance(c, c.cpcMm2), "r2");
 
 /** Voltage a load current is computed from: phase to neutral, or √3 times line voltage. */
 export function voltages(s: Supply, phase: Phase) {

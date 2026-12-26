@@ -103,9 +103,9 @@ test("hand-computed limits", () => {
   // 2. 5% of 230 V is 11.5 V. At 11 mV/A/m and 20 A the run is 11.5 / 0.22 = 52.27 m.
   near(limits(size(4, { mvPerAmpM: 11 })).lengthM, 11.5 / 0.22);
   // 3. B20 trips at 100 A, so Zs is at most 0.95 × 230 / 100 = 2.185 Ω. Line and CPC of 20 m of 4 mm² at
-  // 70 °C take 2 × 0.01851 × 1.1965 × 20 / 4 = 0.221472 Ω, which leaves 1.963528 Ω.
+  // 70 °C take 2 × 0.00461 × 1.1965 × 20 = 0.2206346 Ω, which leaves 1.9643654 Ω.
   const { ze } = circuitLimits(supply, draft(20, { lengthM: 20 }), size(4), breaker(20), rules);
-  near(ze.ohm, 2.185 - 0.22147215);
+  near(ze.ohm, 2.185 - 0.2206346);
   assert.equal(ze.lengthM, 20);
   // 4. A 30 mA device keeps 50 V up to 50 / 0.03 = 1,666.7 Ω.
   near(circuitLimits({ ...supply, system: "TT" }, { ...draft(20), rcd: { deltaA: 0.03, type: "A" } }, size(4),
@@ -119,8 +119,8 @@ test("hand-computed limits", () => {
 
 test("with Ze declared the loop can end the run before the voltage drop", () => {
   const run = (ze, curve) => circuitLimits({ ...supply, ze }, draft(20), size(4), breaker(20, curve), rules);
-  // C20 trips at 200 A: 1.0925 − 0.8 = 0.2925 Ω at 0.0110736075 Ω/m.
-  near(run(0.8, "C").lengthM, 0.2925 / (2 * 0.01851 * 1.1965 / 4));
+  // C20 trips at 200 A: 1.0925 − 0.8 = 0.2925 Ω at 0.01103173 Ω/m.
+  near(run(0.8, "C").lengthM, 0.2925 / (2 * 0.00461 * 1.1965));
   assert.equal(run(0.1, "B").lengthM, run(undefined, "B").lengthM);
   assert.equal(run(1.1, "C").lengthM, null);
   // At the longest run for 5% drop, a D breaker leaves nothing for the source.
@@ -130,10 +130,10 @@ test("with Ze declared the loop can end the run before the voltage drop", () => 
 });
 
 test("the source impedance names its run, which may be shorter than the longest one", () => {
-  // C16 in 2.5 mm²: 160 A leaves 1.365625 Ω. A run of 10 m takes 2 × 0.01851 × 1.1965 × 10 / 2.5 Ω of it.
+  // C16 in 2.5 mm²: 160 A leaves 1.365625 Ω. A run of 10 m takes 2 × 0.00741 × 1.1965 × 10 Ω of it.
   const limits = circuitLimits(supply, draft(16, { lengthM: 10 }), size(2.5), breaker(16, "C"), rules);
   assert.equal(limits.ze.lengthM, 10);
-  near(limits.ze.ohm, 1.365625 - 2 * 0.01851 * 1.1965 * 10 / 2.5);
+  near(limits.ze.ohm, 1.365625 - 2 * 0.00741 * 1.1965 * 10);
   assert.ok(limits.lengthM > 40);
   const open = circuitLimits(supply, draft(16), size(2.5), breaker(16, "C"), rules);
   assert.equal(open.ze.lengthM, limits.lengthM);
@@ -141,13 +141,13 @@ test("the source impedance names its run, which may be shorter than the longest 
 });
 
 test("a load current without a power factor takes the worst angle", () => {
-  for (const [mm2, amps] of [[2.5, 16], [16, 63], [35, 100], [70, 160]]) {
+  for (const [mm2, amps, ohmKm] of [[2.5, 16, 7.41], [16, 63, 1.15], [35, 100, 0.524], [70, 160, 0.268]]) {
     for (const [phase, factor] of [["L1", 2], ["ABC", 1]]) {
       const run = pf => circuitLimits(supply, { ...draft(1, { method: "E" }), loads: [{ phase, amps, pf }] }, size(mm2),
         breaker(amps), rules).lengthM;
       // Drop per metre is current times |z|, both ways for one phase. For three it is √3 of 400 V, or once of 230.94 V.
       const nominal = phase === "ABC" ? 400 / Math.sqrt(3) : 230;
-      near(run(undefined), 0.05 * nominal / (factor * amps * Math.hypot(0.01851 * 1.1965 / mm2, 0.00008)));
+      near(run(undefined), 0.05 * nominal / (factor * amps * Math.hypot(ohmKm / 1000 * 1.1965, 0.00008)));
       for (let pf = 0.01; pf <= 1; pf += 0.01) assert.ok(run(undefined) <= run(pf) * (1 + 1e-12), `${mm2} ${pf}`);
     }
   }

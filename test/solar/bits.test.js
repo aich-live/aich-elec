@@ -7,5 +7,5 @@ import { sample } from "../../bench/solar-sample.mjs";
 
 test("solar results have one digest", () => {
   const digest = createHash("sha256").update(JSON.stringify(sample())).digest("hex");
-  assert.equal(digest, "61c63c5085814036a8545b65986c3c5e09cb663fa38394224783b5cd036d36f1");
+  assert.equal(digest, "90889641e7a0c50478608c8a86920e757b4dda595cd719f5b14a35b6c2eb4746");
 });
