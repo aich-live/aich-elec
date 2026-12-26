@@ -2,12 +2,30 @@
 
 ## Unreleased
 
-- Take the conductor resistance from a table of the largest values by size and material instead of one resistivity for each
-  metal. Voltage drop by R and X, loop impedance and voltage rise read up to 4.3 % low for Cu 50 mm², 1.3 % for Cu 70 mm²
-  and 2 to 4.5 % for Al from 10 to 25 mm². They now follow the values that cable makers print. An area that the
-  makers do not list takes the greatest product of resistance and area. For Al below 10 mm² that is 9 % more than before.
-- For Cu from 1.5 to 35 mm² the values fall by 0.2 to 1.9 %, except for 2.5 mm², where they rise by 0.1 %. Protective
-  conductors of 0.5, 0.75 and 1 mm² Cu fall by 2.8, 0.7 and 2.2 %.
+- Take the conductor resistance from a table of the largest values by size and material, as cable makers print them, instead of
+  one resistivity for each metal. Voltage drop by R and X, loop impedance and voltage rise follow it.
+- Who gets a different answer: circuits with aluminium or with copper of 50 or 70 mm² have a higher drop and loop impedance, so some that
+  passed now fail. With copper up to 35 mm² both are slightly lower, except for 2.5 mm², so a few that failed now pass.
+
+  | mm² | Cu before, Ω/km at 20 °C | Cu now | Change | Al before | Al now | Change |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 0.5 | 37.02 | 36.0 | −2.8 % | – | – | – |
+  | 0.75 | 24.68 | 24.5 | −0.7 % | – | – | – |
+  | 1 | 18.51 | 18.1 | −2.2 % | – | – | – |
+  | 1.5 | 12.34 | 12.1 | −1.9 % | – | – | – |
+  | 2.5 | 7.404 | 7.41 | +0.1 % | 11.76 | 12.8 | +9.0 % |
+  | 4 | 4.628 | 4.61 | −0.4 % | 7.353 | 8.01 | +9.0 % |
+  | 6 | 3.085 | 3.08 | −0.2 % | 4.902 | 5.34 | +9.0 % |
+  | 10 | 1.851 | 1.83 | −1.1 % | 2.941 | 3.08 | +4.7 % |
+  | 16 | 1.157 | 1.15 | −0.6 % | 1.838 | 1.91 | +3.9 % |
+  | 25 | 0.7404 | 0.727 | −1.8 % | 1.176 | 1.20 | +2.0 % |
+  | 35 | 0.5289 | 0.524 | −0.9 % | 0.8403 | 0.868 | +3.3 % |
+  | 50 | 0.3702 | 0.387 | +4.5 % | 0.5882 | 0.641 | +9.0 % |
+  | 70 | 0.2644 | 0.268 | +1.4 % | 0.4201 | 0.443 | +5.4 % |
+
+  The makers list no Al below 10 mm². It takes the greatest product of resistance and area in the table, as any other size that they do not
+  list. From 95 to 300 mm², which the built-in rating tables do not reach, Cu changes by −2.6 to +0.5 % and Al by +2.0 to +5.1 %.
+- State that flexible cables, such as cords to cookers and chargers, have up to 10 % more resistance than the table.
 - Of 400,000 random circuits 166,891 are answered. In these, 345 drops and 333 fault loops that passed now fail, all but
   one of each with Al or with Cu from 50 mm². 139 drops and 108 fault loops that failed now pass. No field without a resistance
   changes. In 10,293 random choices from an offer, 21 of 3,206 with Al take a larger size. With Cu 5 of 7,087 take a larger and 9 a
