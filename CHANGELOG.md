@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Take the conductor resistance from a table of the largest values by size and material, as cable makers print them, instead of
   one resistivity for each metal. Voltage drop by R and X, loop impedance and voltage rise follow it.

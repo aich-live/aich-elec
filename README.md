@@ -40,7 +40,7 @@ Median throughput of version 0.2.0 over three runs for the default dwelling on I
 Use ES modules with Node.js 22 or later.
 
 ```
-npm install https://github.com/aich-live/aich-elec/releases/download/v0.2.0/aich-elec-0.2.0.tgz
+npm install https://github.com/aich-live/aich-elec/releases/download/v0.3.0/aich-elec-0.3.0.tgz
 ```
 <!-- #endregion install -->
 
