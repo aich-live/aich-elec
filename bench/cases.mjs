@@ -1,4 +1,5 @@
 // Inputs for the shared performance check of aich-live/.github. Synthetic circuits and modules only.
+// Every case also runs with the last release, so a case for assessFeeder can join once a release has it.
 const supply = { system: "TN-S", phases: 1, u0: 230, lineVoltage: 400, ze: 0.2, prospectiveA: 6000 };
 const areas = [1.5, 2.5, 4, 6, 10, 16, 25, 35];
 const ampsOf = [6, 10, 16, 20, 25, 32, 40, 50, 63];

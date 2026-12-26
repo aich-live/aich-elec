@@ -30,6 +30,19 @@
   one of each with Al or with Cu from 50 mm². 139 drops and 108 fault loops that failed now pass. No field without a resistance
   changes. In 10,293 random choices from an offer, 21 of 3,206 with Al take a larger size. With Cu 5 of 7,087 take a larger and 9 a
   smaller one. The 87 circuits of the acceptance script keep their choices.
+- Add `assessFeeder`, which assesses the cable between two boards with unequal lines. The drop includes the neutral and is
+  judged on the sum from the origin. `to` in the answer is the origin of the next cable, with its loss for each line and the
+  impedance of the fault loop.
+- Ask for `phases` of a feeder when a three-phase supply and one current leave open whether the cable has one line or three.
+- Judge the capacity of a feeder by the larger of its fullest line and its neutral, which can carry more.
+- Give a feeder on TN 5 s to disconnect if the breaker's 5 s current is declared as `trip5sA` and the cable withstands it so long.
+  D breakers are judged with 11 % more energy. A `reason` tells if the loop holds and only the conductor size fails.
+- List in `open` what a feeder's verdict leaves out: selectivity, other states of the loads, a smaller neutral, harmonics,
+  flexible conductors and a reactance declared as 0.
+- Add an optional `reason` to `Missing`.
+- State in the limits that copper above 185 mm² reads low, by about 6 % at 300 mm² and 50 Hz, because skin and proximity effect are left out.
+- State in the limits that loads of constant power lose more than the calculated drop, in circuits as in feeders.
+- Apart from the conductor resistance, keep every result of the other functions unchanged, bit for bit.
 
 ## 0.2.0
 

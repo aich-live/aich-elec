@@ -17,6 +17,12 @@ For voltage drop (IEC 60364-5-52:2009 Annex G), enter the one-way length in metr
 At unity power factor, the single-phase drop is twice the current times the resistance of one core.
 Doubling the length doubles the drop. Doubling the cross-section in mm² halves it.
 
+## Follow the feeders
+
+Assess the cables between boards from the origin outwards with `assessFeeder`, and give each answer's `to` to the next cable.
+State the current and power factor of each line, and `phases: 1` for a one-phase cable from a three-phase board. The [garden house example](./examples.md#garden-house-behind-a-feeder) ends
+with a circuit that gets the rest of the voltage drop. Read `open` for what a pass leaves out.
+
 ## Read the result
 
 Inspect fault protection, thermal withstand and breaking capacity separately in the [API](./api.md).

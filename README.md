@@ -20,6 +20,7 @@ Calculate load current, cable capacity, voltage drop and protection checks for r
 - Choose the smallest passing pair from the devices and cable sizes you offer.
 - Assess each criterion of a partly declared circuit and list the fields it still needs.
 - Find the longest run and the highest source impedance and let-through energy a size holds for.
+- Assess the cable between two boards with unequal lines, and hand its loss and loop impedance on to the next one.
 
 You supply the route, loads, limits, device data and offered sizes. The library has no defaults for them.
 <!-- #endregion why -->
@@ -83,7 +84,7 @@ Invalid ranges, mixed phases, missing demand factors and unsupported ratings rai
 
 **Flexible cables read low.** The resistance is that of solid and stranded conductors. A cord to a cooker or a charger usually has a
 flexible conductor (IEC 60228 class 5) with up to 10 % more. Its drop, `r1` and `r2` then read up to 9 % too low, and `circuitLimits` gives
-a run up to 10 % too long. No field states the class, so nothing refuses or marks such a cable. The maker's `mvPerAmpM` corrects the
+a run up to 10 % too long. No field states the class, so nothing refuses or marks such a cable. Only `assessFeeder` names it, in `open`. The maker's `mvPerAmpM` corrects the
 drop, but not `r1`, `r2` and `zs`. This holds for every function that takes a `Cable`.
 
 ### checkBoard
@@ -180,6 +181,71 @@ Turns the checks round for one device and size: up to which values the pair hold
   0.2 % at 16 mm² and 3 % at 70 mm².
 - The breaking capacity needs no search: it must be at least the prospective current.
 
+### assessFeeder
+
+    assessFeeder(from: Origin, f: Declared<Feeder>, rules: Declared<FeederRules>)
+
+Assesses one cable between two boards. Call it once for each cable, from the origin outwards.
+
+| Parameter | Meaning |
+| --- | --- |
+| from | `supply` of the board the cable starts at, and `lostPercent`: what each line has lost before it, in % of `u0` |
+| f | `id`, `phases` of the cable, `amps` and `pf` of each line, `cable`, `device` with an optional `trip5sA`, and optional `rcd` |
+| rules | `ratings`, `cmin` and `maxDropPercent`, the limit from the origin |
+
+At the origin `lostPercent` is 0 and must be stated. After that, `to` of one answer is `from` of the next: its `supply`
+has the impedance `ze` at the far board, and its `lostPercent` the sum for each line. What could not be calculated is absent
+in `to`, so the next cable names it. A final circuit takes `to.supply` as its supply, and what is left of the limit:
+
+    const left = rules.maxDropPercent - to.lostPercent.L1;
+    const row = left > 0 ? assessCircuit(to.supply, circuit, { ...rules, maxDropPercent: left })
+      : { pass: false, reason: "The feeder uses the whole voltage drop." };
+
+With nothing left no circuit behind the feeder passes. A `maxDropPercent` of 0 or less is not a limit and raises `RangeError`,
+so test for it first. A single-phase circuit takes the loss of its own line, and a three-phase one the largest of the three.
+
+`capacity`, `drop`, `fault`, `thermal`, `breaking` and `pass` follow `assessCircuit`. Paths start with `from.`, `feeder.` or
+`rules.`. A row with `missing` can have a `reason`.
+
+- `amps` has one value for a one-phase cable, on the line it is connected to, or `L1`, `L2` and `L3`. A line of a three-phase
+  cable without a load has 0. The board behind a one-phase cable has only L1, as every one-phase supply.
+- At a three-phase board a one-phase cable must state `phases: 1`. With one current and no `phases` the capacity and the drop are missing
+  `feeder.phases`: a three-phase cable whose other currents are undefined looks the same, also after JSON, and carries less.
+- `pf` has the same shape, or is one number for every line. It is always taken as lagging, so a leading power factor, such as that of a
+  capacitor bank, cannot be stated. Its angle is that to the nominal voltage of the line,
+  and `amps` is the current at nominal voltage. The sum of the currents behind the cable, each at its angle, gives both.
+- `drop.lines` has `volts` between line and neutral, `vdPercent` of this cable and `lostPercent` from the origin.
+  `drop.worst` names the line that has lost most, and the limit applies to it. A lightly loaded line can lose less than nothing,
+  because the current in the neutral raises its voltage.
+- **Loads of constant power lose more.** Electronic power supplies and inverter motors draw more current as the voltage
+  falls. In 20,000 synthetic chains with a drop of up to 5 % it was up to 0.41 points of nominal voltage higher than calculated, so a pass
+  close to the limit can be over it: 189 of 98,228 lines passed at 5 % and lost more.
+- `neutralA` is the current in the neutral. It can be higher than that of the fullest line: 40 A at pf 0.8 on L1 with 40 A at
+  pf 1 on L2 gives 59.9 A. `ib` is the larger of the two, and the cable and the breaker are judged by it.
+- On TN a distribution circuit has 5 s to disconnect ([ABB, page 17][five]). A loop low enough for the magnetic release
+  passes. A higher one is judged by `trip5sA`, the current at the upper edge of the maker's curve at 5 s. Both conductors must withstand
+  that current for 5 s (`fault.minimumMm2`), which `letThroughA2s` does not cover. ABB gives the formula for times up to 5 s ([page 51][heated]).
+  If only the size fails, `fault.reason` says so.
+- At a higher current, up to the magnetic threshold, a breaker trips sooner but can let through more energy. Read from the curves that
+  [Siemens prints on pages 69 and 70][curves] it is up to 3 % more for C, which is not added, and 10 to 11 % more for D. D is judged
+  with 11 % more. Curves of other makers can differ.
+- Without `trip5sA` a loop too high for the magnetic release is missing `feeder.device.trip5sA`, not failed. A `trip5sA` of
+  1.45 × `inA` or less raises `RangeError`.
+- `zs` adds the impedance of line and protective conductor, with the reactance of both, to `ze` as plain numbers. The sum
+  is never below the one of complex numbers. A higher impedance is not safe for a breaking capacity, so `prospectiveA`
+  goes on unchanged from the origin, where it is highest.
+- A coefficient `mvPerAmpM` serves the drop of one line or of three equal ones. Unequal lines and the fault loop need `xOhmKm`.
+- `open` lists what the verdict does not cover, each with a stable `code` and a `text`.
+
+| code | Listed for | Meaning |
+| --- | --- | --- |
+| `selectivity` | every cable | Whether only the nearest breaker trips is not checked |
+| `simultaneous-currents` | three lines | The drop holds for these currents together. With another line switched off a line can lose more. The largest over the seven combinations of loaded lines covers every smaller load at the same power factors. A line whose loads differ in power factor needs more states: a motor alone can raise the drop of its neighbour where the motor with a heater does not |
+| `equal-neutral` | three lines | The neutral has the section of the lines |
+| `harmonics` | three lines | Harmonic currents are not calculated. From a third harmonic of 15 % the cable carries less |
+| `flexible-conductor` | `xOhmKm` | A flexible cable has up to 10 % more resistance, as under `checkCircuit` |
+| `zero-reactance` | `xOhmKm: 0` | The reactance is left out, so drop and fault loop read low |
+
 ### Input types and rating providers
 
 | Export | Fields and purpose |
@@ -196,6 +262,8 @@ Turns the checks round for one device and size: up to which values the pair hold
 | Device, Size, Draft, Offer, Choice, Trial | Inputs and results of chooseCircuit |
 | Declared, Assessment, Missing, Refused, Criterion | Inputs and results of assessCircuit |
 | OpenSupply, OpenDraft, OpenDevice, OpenRules, Limits | Inputs and results of circuitLimits |
+| Origin, Feeder, FeederRules, Line, Lines, LineLosses | Inputs of assessFeeder |
+| FeederAssessment, FeederDrop, FeederFault, LineDrop, OpenPoint, FarBoard | Results of assessFeeder |
 | CircuitRow | Result of checkCircuit |
 | iec, eit | Built-in Ratings objects for the tables below |
 
@@ -258,7 +326,7 @@ as inputs. Yield, clipping, batteries, array size, price and equipment data are 
 | --- | --- |
 | u0, lineVoltage, volts | V phase-neutral, V line-line, V drop or touch voltage |
 | ze, ra, dropR, r1, r2, zs | Ω including TT electrode and protective path in ra |
-| prospectiveA, breakingA, inA, amps, deltaA, ib, it, iz, i2, ia, phaseA, spreadA | A |
+| prospectiveA, breakingA, trip5sA, inA, amps, neutralA, deltaA, ib, it, iz, i2, ia, phaseA, spreadA | A |
 | watts, va, totalVA | W input power, VA, VA |
 | pf, demand by circuit ID, cmin, ci | dimensionless, greater than zero through one |
 | ca, cg, grouping | temperature factor, grouping factor, circuit count including this circuit |
@@ -266,7 +334,7 @@ as inputs. Yield, clipping, batteries, array size, price and equipment data are 
 | mm2, cpcMm2, minimumMm2 | mm² |
 | lengthM, ambientC, operatingC | one-way m, °C, °C |
 | alpha, xOhmKm | 1/°C, Ω/km per conductor |
-| mvPerAmpM, vdPercent, maxDropPercent | mV/A/m, %, % |
+| mvPerAmpM, vdPercent, lostPercent, maxDropPercent | mV/A/m, %, %, % |
 | letThroughA2s, k | A²s, A·√s/mm² |
 
 ### Rating tables and protection criteria
@@ -315,7 +383,7 @@ as inputs. Yield, clipping, batteries, array size, price and equipment data are 
   Coordination and breaking checks use IEC 60364-4-43:2008 433.1 and 434.5.1.
 - IEC 60364-4-41:2005+A1:2017 411.4 and 411.5.3, [Schneider F19][tn] and [F12][tt].
   The TT threshold is 50 V. TN-S and TN-C-S check magnetic operation within 0.1 s.
-  Slower thermal operation and circuit-specific time limits are outside this model.
+  Slower thermal operation and circuit-specific time limits are outside the circuit checks. `assessFeeder` takes 5 s on TN.
 <!-- #endregion api -->
 
 ## Worked examples
@@ -387,6 +455,38 @@ console.log(result.rows[0].ib, result.phaseA.L1, result.totalVA, result.pass);
 ```text
 10 8 1840 true
 ```
+### Garden house behind a feeder
+
+A synthetic three-phase feeder of 35 m carries 38 A, 22 A and 6 A to a second board. It loses most on L1. The 0.1 s of the
+C40 breaker are met with the loop at the second board. A socket circuit there gets what the feeder leaves of 5 %.
+
+```js
+import { assessCircuit, assessFeeder, iec } from "aich-elec";
+const supply = { system: "TN-S", phases: 3, u0: 230, lineVoltage: 400, ze: 0.2, prospectiveA: 6000 };
+const rules = { ratings: iec, maxDropPercent: 5, cmin: 0.95 };
+const wire = { material: "Cu", insulation: "PVC", method: "C", grouping: 1, ambientC: 30, operatingC: 70,
+  drop: { xOhmKm: 0.08 } };
+const feeder = { id: "garden", amps: { L1: 38, L2: 22, L3: 6 }, pf: { L1: 0.95, L2: 1, L3: 0.9 },
+  cable: { ...wire, mm2: 10, cpcMm2: 10, lengthM: 35 },
+  device: { curve: "C", inA: 40, breakingA: 6000, letThroughA2s: 40000 } };
+const { drop, fault, neutralA, open, pass, to } = assessFeeder({ supply, lostPercent: 0 }, feeder, rules);
+console.log(drop.worst, drop.lostPercent.toFixed(2), neutralA.toFixed(1), fault.zs.toFixed(3), pass);
+console.log(open.map(({ code }) => code).join());
+const sockets = { id: "sockets", loads: [{ phase: "L1", amps: 16, pf: 1 }],
+  cable: { ...wire, mm2: 2.5, cpcMm2: 2.5, lengthM: 15 },
+  device: { curve: "B", inA: 16, breakingA: 6000, letThroughA2s: 13225 } };
+const left = rules.maxDropPercent - to.lostPercent.L1;
+if (left > 0) {
+  const row = assessCircuit(to.supply, sockets, { ...rules, maxDropPercent: left });
+  console.log(row.drop.vdPercent.toFixed(2), left.toFixed(2), row.fault.zs.toFixed(3), row.pass);
+} else console.log("The feeder uses the whole voltage drop.");
+```
+
+```text
+L1 2.07 35.1 0.353 true
+selectivity,simultaneous-currents,equal-neutral,harmonics,flexible-conductor
+1.85 2.93 0.619 true
+```
 <!-- #endregion worked -->
 
 ## Validation
@@ -404,7 +504,37 @@ Neither is in the rating table, so the test expects a refusal.
 `checkCircuit` and compare five cases computed by hand.
 [The acceptance script](https://github.com/aich-live/aich-elec/blob/main/bench/acceptance.mjs) sizes 87 synthetic circuits, and
 [the comparison script](https://github.com/aich-live/aich-elec/blob/main/bench/random.mjs) checks random circuits against an earlier build.
-[Four executable examples](https://github.com/aich-live/aich-elec/blob/main/test/examples.mjs) compare stdout exactly.
+
+**Feeders.** The [drop tests](https://github.com/aich-live/aich-elec/blob/main/test/feeder/drop.test.js) give G31's 15 V and G32's
+10.1 V with the guide's coefficients. By R and X at 70 °C G32 gives 9.50 V: the guide has 0.59 V/A/km instead of 0.555 and 19 instead of 17.7.
+One line alone gives the drop of `checkCircuit` bit for bit. Three equal lines give its volts divided by √3 within 10⁻¹² of the value.
+
+The drop is also compared with a [nodal solution](https://github.com/aich-live/aich-elec/blob/main/test/feeder/nodal.mjs) of the
+four conductors with complex numbers, on 1,500 synthetic chains of one to three cables with a drop of up to 5 %. The accepted
+difference is −0.01 to +0.1 points of nominal voltage. Points are used because the limit is in percent of nominal voltage: a
+percentage of the drop itself makes much of a small one. The result depends on what the power factor refers to:
+
+| Loads in the nodal solution | Calculated drop minus nodal drop, 1,500 chains | 20,000 chains |
+| --- | --- | --- |
+| The declared amperes at their angle to the nominal voltage, as `assessFeeder` defines them | 0 to +0.09 points | 0 to +0.11, above 0.1 at 2 of 39,820 boards |
+| The declared amperes at that angle to the voltage at their own board | −0.06 to +0.11 | −0.08 to +0.17 |
+| Constant power: the watts and vars at nominal voltage | −0.33 to +0.01 | −0.41 to +0.06 |
+
+Of the 98,228 lines of the 20,000 chains (`node bench/feeders.mjs 20000 77`) all that pass at 5 % also hold it with the declared amperes. With the
+angle to the voltage at their own board 7 lose more than 5 %, and with constant power 189.
+
+The first row is never negative, because the part of the drop in phase with the voltage, which IEC 60364-5-52 Annex G takes, is
+never below the difference of the magnitudes. On 20 of the chains with 43 boards the nodal solution agrees with the three-phase power
+flow of pandapower 3.5.6 within 0.00001 points, once each load there is adjusted to its declared current and also with constant power
+([script](https://github.com/aich-live/aich-elec/blob/main/bench/feeders.py)). The library is 0 to 0.03 points above it.
+
+The [fault tests](https://github.com/aich-live/aich-elec/blob/main/test/feeder/fault.test.js) compare the loop along two boards with a
+complex sum for 5,000 pairs of cables and any angle of the source impedance. It is never lower. ABB's 95 mm² feeder with a 5 s current of
+2,400 A is protected at its printed 93 m and not at 200 m ([page 32][protected]).
+[Field tests](https://github.com/aich-live/aich-elec/blob/main/test/feeder/needs.test.js) remove each field in turn: no feeder passes without
+one that it needs.
+
+[Five executable examples](https://github.com/aich-live/aich-elec/blob/main/test/examples.mjs) compare stdout exactly.
 <!-- #endregion validation -->
 
 ## Limits
@@ -416,7 +546,22 @@ Use project-specific limits, demand factors and device data. A pass covers only 
 Each circuit uses L1, L2, L3 or balanced ABC throughout. Single-phase supplies use L1.
 Use watts with lagging pf or amps. Amp inputs also require pf for the R/X method.
 Circuit current and drop use full load magnitudes. Each ID requires a board demand factor.
-There is no phasor cancellation, harmonic model, neutral sizing or feeder accumulation.
+Boards and circuits have no phasor cancellation. Only `assessFeeder` adds currents by their angles and accumulates
+the drop. There is no neutral sizing.
+
+There is no harmonic model, in circuits as in feeders. With a third harmonic of 15 % of the line current or more a three-phase
+cable carries only 0.86 of its capacity, and above 33 % the neutral carries more than a line (Schneider Electrical
+Installation Guide 2018, Fig. G19). `xOhmKm: 0` is accepted without a warning in circuits, and feeders name it in `open`. At 35 mm²
+and pf 0.8 the drop is then 8.7 % lower than with 0.08 Ω/km.
+
+The drop takes the current at nominal voltage, in `checkCircuit` as in `assessFeeder`. A load of constant power, such as an
+electronic power supply, draws more as the voltage falls. A resistive single-phase circuit calculated at 4.75 % then loses 5 %, and
+one at 2.91 % loses 3 %. Results between these values and the limit pass here and can miss it with such loads.
+
+A feeder is one radial cable with its own neutral. L1, L2 and L3 must follow each other in this order: with the order
+reversed and unequal power factors the neutral current is another one. The heat of the neutral as a fourth loaded conductor is
+not counted: at pf 0.8 to 1 it equals up to 6.5 % more current in all three lines. No demand factor is applied: state the currents the cable is meant to carry.
+
 For 2.5 mm² Cu single-phase lighting at unity pf, [G30][drop] gives
 `drop: { mvPerAmpM: 19 }`. Tabulated drop requires a coefficient already
 accounting for topology and power factor. R/X uses the largest resistance that a conductor of its size may have
@@ -426,12 +571,15 @@ from 0.5 to 300 mm² [LAPP][lapp] and [Bayka][bayka], for Al from 10 to 300 mm²
 from 25 to 240 mm² also [HES][hes]. They agree at every size. An area that the makers do not list, such as Al below 10 mm²,
 takes the greatest product of resistance and area in the table: 19.35 Ω·mm²/km for Cu and 32.05 for Al.
 Flexible conductors of class 5 have up to 10 % more resistance, in both makers' tables 13.3 instead of 12.1 Ω/km at 1.5 mm². They are not
-covered, and nothing marks them: a cord reads low in drop and fault loop, as `checkCircuit` states.
+covered: a cord reads low in drop and fault loop, as `checkCircuit` states, and only `assessFeeder` names it.
+Skin and proximity effect are not covered either, so copper above 185 mm² reads low. [alfanar][alfanar] prints AC resistances of single-core
+PVC cables at 70 °C and 60 Hz that are up to 3.2 % above the calculated ones at 185 mm², 5.5 % at 240 mm² and 8.5 % at 300 mm². Both effects
+grow with about the square of the frequency, which gives 2, 4 and 6 % at 50 Hz. The built-in ratings end at 70 mm².
 [Table 6.14.1b][alpha] gives temperature coefficients of 0.00393 for IACS Cu and 0.00403 for AAC per °C.
 G30 uses rounded coefficients. At 90 °C the calculation gives about 18.90, 1.009 and
 0.592 V/A/km for the G32 branch, G31 running motor and G32 feeder respectively.
 
-TN requires positive Ze and adds hot line and CPC resistances without loop reactance.
+TN requires positive Ze and adds hot line and CPC resistances without loop reactance. `assessFeeder` includes the reactance.
 For dropR, r1 and r2 the temperature is the greater of operatingC and the insulation rating
 (70 °C PVC or 90 °C XLPE). Higher inputs do not change the thermal k assumptions.
 TT ignores Ze.
@@ -473,6 +621,11 @@ The @stdlib square root dependency uses Apache-2.0.
 [abb]: https://library.e.abb.com/public/c874b174d67c4892b7d28f5b94aa48b9/B_ELSB_Cat_2022_01_MCBs.pdf#page=6
 [tn]: https://www.electrical-installation.org/enwiki/TN_system_-_Principle
 [tt]: https://www.electrical-installation.org/enwiki/TT_system_-_Principle
+[five]: https://library.e.abb.com/public/32aa7684881542b4b206969ca5298243/1SDC007102G0202.pdf#page=19
+[curves]: https://cache.industry.siemens.com/dl/files/792/45302792/att_1328163/v1/MAN_L1V30914799-04_en_en-US.pdf#page=71
+[alfanar]: https://www.alfanar.com/catalogs/cables_wires/LV_power_cables.pdf
+[protected]: https://library.e.abb.com/public/32aa7684881542b4b206969ca5298243/1SDC007102G0202.pdf#page=34
+[heated]: https://library.e.abb.com/public/32aa7684881542b4b206969ca5298243/1SDC007102G0202.pdf#page=53
 [drop]: https://www.electrical-installation.org/enwiki/Calculation_of_voltage_drop_in_steady_load_conditions
 [heat]: https://www.electrical-installation.org/enwiki/Verification_of_the_withstand_capabilities_of_cables_under_short-circuit_conditions
 [sizing]: https://www.electrical-installation.org/enwiki/Worked_example_of_cable_calculation
