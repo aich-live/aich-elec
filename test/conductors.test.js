@@ -83,3 +83,20 @@ test("invalid resistance is rejected even on partial declarations and unused siz
     }
   }
 });
+
+test("a protective conductor can govern selection without changing the voltage drop", () => {
+  const supply = { ...s, ze: 3.8 };
+  const weak = { ...stated, cpcOhmKm20: 30 };
+  const strong = { ...stated, cpcMm2: 2.5, cpcOhmKm20: 9 };
+  const first = checkCircuit(supply, input(weak), rules);
+  const second = checkCircuit(supply, input(strong), rules);
+  assert.equal(first.vdPercent, second.vdPercent);
+  assert.equal(first.fault.pass, false);
+  assert.equal(second.pass, true);
+  for (const sizes of [[weak, strong], [strong, weak]]) {
+    const choice = chooseCircuit(supply, draft, { devices: [device], sizes }, rules);
+    assert.equal(choice.status, "chosen");
+    assert.deepEqual(choice.row, second);
+    assert.deepEqual(choice.smaller.failed, ["fault"]);
+  }
+});

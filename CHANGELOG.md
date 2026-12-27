@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 (2026-12-27)
+
+- Set `ohmKm20` and `cpcOhmKm20` independently in Ω/km at 20 °C for the line and
+  protective conductor. Missing values still use the table. A separate voltage drop
+  coefficient still takes precedence for voltage drop.
+- Supply the resistances on each offered size for `chooseCircuit` and `circuitLimits`.
+  A resistance shared across a draft is rejected.
+- Check solar phase loads and tracker limits against independent enumeration.
+
 ## 0.3.0
 
 - Browser bundles can omit unused calculations. The package now uses the native square root
