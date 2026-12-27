@@ -4,6 +4,7 @@
   "description": "Residential low-voltage circuit checks",
   "license": "MIT OR Apache-2.0",
   "type": "module",
+  "sideEffects": false,
   "engines": {
     "node": ">=22"
   },
@@ -32,12 +33,10 @@
     "site:dev": "npm run build && vitepress dev site",
     "site:build": "npm run build && vitepress build site"
   },
-  "dependencies": {
-    "@stdlib/math-base-special-sqrt": "0.2.3"
-  },
   "devDependencies": {
     "@types/node": "22.20.8",
     "aich-numcheck": "https://codeload.github.com/aich-live/aich-numcheck/tar.gz/6ff61e564baedd80a9ef9d4835f25afcac8b0ae1",
+    "esbuild": "0.21.5",
     "typescript": "5.9.3",
     "vue": "3.5.42",
     "vitepress": "1.6.4"

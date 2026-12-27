@@ -611,7 +611,7 @@ Use `npm run site:dev` for local preview and `npm run site:build` for static HTM
 
 MIT OR Apache-2.0. Copyright 2026 aich-live contributors. See NOTICE, LICENSE-MIT and LICENSE-APACHE.
 IEC and EIT retain their standards. The linked guides identify the data and worked checks.
-The @stdlib square root dependency uses Apache-2.0.
+The library has no runtime dependencies. Development tools use @stdlib under Apache-2.0.
 
 <!-- #region sources -->
 [ratings]: https://www.electrical-installation.org/enwiki/Recommended_simplified_approach_for_cable_sizing

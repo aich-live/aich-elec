@@ -1,6 +1,5 @@
 // Assess one cable between two boards. `to` is the origin of the next cable or circuit.
 // A criterion with an absent input lists its paths. A present but invalid value raises a RangeError.
-import sqrt from "@stdlib/math-base-special-sqrt";
 import type { Missing } from "../assess.js";
 import {
   breakingRow, faultRow, groupingWarnings, lineResistance, protectiveResistance, rate, thermalRow,
@@ -86,7 +85,7 @@ function dropOf(lost: ReturnType<typeof losses>, limit: number | undefined): Fee
 function impedance(cable: Cable): number {
   const r = lineResistance(cable) + protectiveResistance(cable);
   const x = 2 * (cable.drop as { xOhmKm: number }).xOhmKm * cable.lengthM / 1000;
-  return sqrt(r * r + x * x);
+  return Math.sqrt(r * r + x * x);
 }
 
 /** On TN a distribution circuit has 5 s. A loop too high for the magnetic release is judged by the stated 5 s current,

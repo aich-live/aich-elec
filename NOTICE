@@ -5,4 +5,4 @@ MIT OR Apache-2.0
 IEC and EIT references identify calculation methods and data selections.
 The standards remain the property of their respective owners. Public
 cross-checks and worked examples are identified in README.md.
-The @stdlib numerical dependency is licensed under Apache-2.0.
+Development tools use @stdlib, licensed under Apache-2.0.

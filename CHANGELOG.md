@@ -2,6 +2,8 @@
 
 ## 0.3.0
 
+- Browser bundles can omit unused calculations. The package now uses the native square root
+  directly and has no runtime dependencies.
 - Take the conductor resistance from a table of the largest values by size and material, as cable makers print them, instead of
   one resistivity for each metal. Voltage drop by R and X, loop impedance and voltage rise follow it.
 - Who gets a different answer: circuits with aluminium or with copper of 50 or 70 mm² have a higher drop and loop impedance, so some that
