@@ -82,10 +82,11 @@ Returns a row with `design`, `capacity`, `drop`, `fault`, `thermal`, `breaking` 
 Check `ib`, `iz`, `vdPercent` and `zs` (null for TT). Any failed check sets `pass` to false.
 Invalid ranges, mixed phases, missing demand factors and unsupported ratings raise `RangeError`.
 
-**Flexible cables read low.** The resistance is that of solid and stranded conductors. A cord to a cooker or a charger usually has a
-flexible conductor (IEC 60228 class 5) with up to 10 % more. Its drop, `r1` and `r2` then read up to 9 % too low, and `circuitLimits` gives
-a run up to 10 % too long. No field states the class, so nothing refuses or marks such a cable. Only `assessFeeder` names it, in `open`. The maker's `mvPerAmpM` corrects the
-drop, but not `r1`, `r2` and `zs`. This holds for every function that takes a `Cable`.
+**Data-sheet resistance.** Set `ohmKm20` on the cable for the line conductor and `cpcOhmKm20`
+for the protective conductor. Each is a positive finite resistance in Ω/km at 20 °C. Each omitted
+value uses the solid or stranded table for its own area and material. A flexible cable can have a
+higher resistance. Both sources use the same temperature correction. A supplied `mvPerAmpM`
+still controls voltage drop, while the conductor resistances determine `r1`, `r2` and the loop.
 
 ### checkBoard
 
@@ -111,8 +112,8 @@ Circuit errors propagate. Empty schedules, duplicate IDs, invalid limits and ove
 | Parameter | Meaning |
 | --- | --- |
 | s, rules | As for checkCircuit |
-| draft | A circuit without `device`, and a cable without `mm2`, `cpcMm2` and `drop` |
-| offer | `devices` as in Circuit, and `sizes` with `mm2`, `cpcMm2` and `drop` |
+| draft | A circuit without `device`, and a cable without size, drop or conductor resistance fields |
+| offer | `devices` as in Circuit, and `sizes` with `mm2`, `cpcMm2`, `drop` and optional `ohmKm20`, `cpcOhmKm20` |
 
 Device ratings are tried in ascending order. For each rating the search takes the smallest size, by `mm2` and then
 `cpcMm2`, that passes `checkCircuit` with any device of that rating. The order of the offer only breaks a tie. The result
@@ -127,6 +128,7 @@ has one of three `status` values.
 A trial has `inA`, `curve`, `mm2`, `cpcMm2` and the criteria it `failed`. `smaller` is the trial of the next smaller rated
 size with the same device, or null if none is offered. `unrated` lists offered sizes that the rating provider
 refuses. They are never reported as failures. If no offered size is rated, the provider's `RangeError` is raised.
+For both `chooseCircuit` and `circuitLimits`, state resistances on each size. A shared value on the draft raises `RangeError`.
 Empty offers, repeated pairs of `mm2` and `cpcMm2`, repeated devices, and invalid values anywhere in the offer raise `RangeError`.
 
 ### assessCircuit
@@ -243,7 +245,7 @@ so test for it first. A single-phase circuit takes the loss of its own line, and
 | `simultaneous-currents` | three lines | The drop holds for these currents together. With another line switched off a line can lose more. The largest over the seven combinations of loaded lines covers every smaller load at the same power factors. A line whose loads differ in power factor needs more states: a motor alone can raise the drop of its neighbour where the motor with a heater does not |
 | `equal-neutral` | three lines | The neutral has the section of the lines |
 | `harmonics` | three lines | Harmonic currents are not calculated. From a third harmonic of 15 % the cable carries less |
-| `flexible-conductor` | `xOhmKm` | A flexible cable has up to 10 % more resistance, as under `checkCircuit` |
+| `flexible-conductor` | `xOhmKm` and either resistance omitted | A flexible cable has up to 10 % more resistance, as under `checkCircuit` |
 | `zero-reactance` | `xOhmKm: 0` | The reactance is left out, so drop and fault loop read low |
 
 ### Input types and rating providers

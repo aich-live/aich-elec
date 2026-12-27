@@ -21,7 +21,8 @@ const materials = {
 };
 
 /** Largest resistance in Ω/km at a temperature. An area that the makers do not list takes the greatest product. */
-export function ohmKm(material: keyof typeof materials, mm2: number, celsius: number): number {
+export function ohmKm(material: keyof typeof materials, mm2: number, celsius: number,
+  stated?: number): number {
   const { table, product, alpha } = materials[material];
-  return (table.get(mm2) ?? product / mm2) * (1 + alpha * (celsius - 20));
+  return (stated ?? table.get(mm2) ?? product / mm2) * (1 + alpha * (celsius - 20));
 }

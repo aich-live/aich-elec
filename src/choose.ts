@@ -3,10 +3,10 @@
 import { checkCircuit, type CircuitRow } from "./check.js";
 import { designCurrent } from "./criteria.js";
 import type { Cable, Circuit, Criterion, Rules, Supply } from "./types.js";
-import { validate } from "./validate.js";
+import { forSize, validate } from "./validate.js";
 
 export type Device = Circuit["device"];
-export type Size = Pick<Cable, "mm2" | "cpcMm2" | "drop">;
+export type Size = Pick<Cable, "mm2" | "cpcMm2" | "drop" | "ohmKm20" | "cpcOhmKm20">;
 export type Draft = Omit<Circuit, "device" | "cable"> & { cable: Omit<Cable, keyof Size> };
 export interface Offer { devices: readonly Device[]; sizes: readonly Size[] }
 export interface Trial {
@@ -22,8 +22,7 @@ export type Choice =
 const criteria: readonly Criterion[] = ["capacity", "drop", "fault", "thermal", "breaking"];
 
 function complete(draft: Draft, device: Device, size: Size): Circuit {
-  const { mm2, cpcMm2, drop } = size;
-  return { ...draft, device, cable: { ...draft.cable, mm2, cpcMm2, drop } };
+  return { ...draft, device, cable: { ...draft.cable, ...forSize(draft.cable, size) } };
 }
 
 function distinct(keys: readonly unknown[], name: string): void {

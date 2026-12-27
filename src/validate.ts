@@ -1,7 +1,8 @@
 // Range checks of declared values, shared by every entry point.
 // "complete" refuses an absent field. "declared" checks only the fields that are present.
 import { magnetic } from "./data/protection.js";
-import type { Circuit, Declared, Load, Ratings, Rules, Supply } from "./types.js";
+import type { Size } from "./choose.js";
+import type { Cable, Circuit, Declared, Load, Ratings, Rules, Supply } from "./types.js";
 
 export type Mode = "complete" | "declared";
 type Part<T> = Declared<T> | undefined;
@@ -88,6 +89,8 @@ function cable(c: Part<Circuit["cable"]>, check: Guard): void {
   check.positive(c?.mm2, "mm2", 300);
   check.positive(c?.cpcMm2, "cpcMm2", 300);
   check.positive(c?.lengthM, "lengthM");
+  if (c?.ohmKm20 !== undefined) positive(c.ohmKm20, "ohmKm20");
+  if (c?.cpcOhmKm20 !== undefined) positive(c.cpcOhmKm20, "cpcOhmKm20");
   const { grouping, ambientC, operatingC } = c ?? {};
   if (!check.skip(grouping) && (!Number.isSafeInteger(grouping) || grouping! < 1)) {
     throw new RangeError("grouping");
@@ -159,4 +162,16 @@ export function validateRated(cable: Part<Circuit["cable"]>, ratings: Ratings | 
   const { method, soilResistivity } = cable ?? {};
   if (method !== undefined && typeof method !== "string") throw new RangeError("method");
   if (soilResistivity !== undefined && needsSoil(cable, ratings)) positive(soilResistivity, "soilResistivity");
+}
+
+/** Resistances belong to an offered pair of conductors, never to the common draft. */
+export function forSize(draft: Partial<Cable>, size: Size): Size {
+  if (draft?.ohmKm20 !== undefined || draft?.cpcOhmKm20 !== undefined) {
+    throw new RangeError("State ohmKm20 and cpcOhmKm20 on the size");
+  }
+  const { mm2, cpcMm2, drop, ohmKm20, cpcOhmKm20 } = size;
+  const chosen: Size = { mm2, cpcMm2, drop };
+  if (ohmKm20 !== undefined) chosen.ohmKm20 = ohmKm20;
+  if (cpcOhmKm20 !== undefined) chosen.cpcOhmKm20 = cpcOhmKm20;
+  return chosen;
 }

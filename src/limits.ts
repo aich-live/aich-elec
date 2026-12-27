@@ -6,7 +6,7 @@ import {
   designCurrent, dropRow, faultRow, groupingWarnings, lineResistance, rate, thermalRow, type Refused,
 } from "./criteria.js";
 import type { Cable, Circuit, Load, Rules, Supply } from "./types.js";
-import { validate, validateRated } from "./validate.js";
+import { forSize, validate, validateRated } from "./validate.js";
 
 /** A supply whose fault data may be unknown. The earthing system decides which limit is given. */
 export type OpenSupply = Pick<Supply, "phases" | "u0" | "lineVoltage" | "system">
@@ -84,11 +84,10 @@ function worstAngle(loads: readonly Load[], cable: Cable): readonly Load[] {
 /** Fill the open fields with 1, so that every declared field meets the checks of a complete circuit. */
 function complete(s: OpenSupply, draft: OpenDraft, size: Size, device: OpenDevice, rules: OpenRules) {
   if (!s || typeof s !== "object") throw new RangeError("supply");
-  const { mm2, cpcMm2, drop } = size;
   const loads = !Array.isArray(draft.loads) ? draft.loads
     : draft.loads.map(load => load?.amps !== undefined && load.pf === undefined ? { ...load, pf: 1 } : load);
   const circuit: Circuit = { ...draft, loads, device: { breakingA: 1, letThroughA2s: 1, ...declared(device) },
-    cable: { lengthM: 1, ...declared(draft.cable), mm2, cpcMm2, drop } };
+    cable: { lengthM: 1, ...declared(draft.cable), ...forSize(draft.cable, size) } };
   const supply = { prospectiveA: 1, [s.system === "TT" ? "ra" : "ze"]: 1, ...declared(s) } as Supply;
   const full = { ...rules, demand: { [draft.id]: 1, ...declared(rules.demand ?? {}) } };
   validate(supply, circuit, full, "complete");

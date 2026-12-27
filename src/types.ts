@@ -17,16 +17,17 @@ export type Load = { phase: Phase } & (
   | { amps: number; pf?: number; watts?: never }
 );
 
-/**
- * A cable with solid or stranded conductors. A flexible one (IEC 60228 class 5), such as a cord to a cooker or a
- * charger, has up to 10 % more resistance. No field states that, so its drop and fault loop read low.
- */
+/** Conductor resistance defaults to the solid or stranded value for each area and material. */
 export interface Cable {
   material: "Cu" | "Al";
   insulation: "PVC" | "XLPE";
   method: string;
   mm2: number;
   cpcMm2: number;
+  /** Line conductor resistance in Ω/km at 20 °C, from the cable data sheet. */
+  ohmKm20?: number;
+  /** Protective conductor resistance in Ω/km at 20 °C, independent of the line. */
+  cpcOhmKm20?: number;
   lengthM: number;
   grouping: number;
   ambientC: number;

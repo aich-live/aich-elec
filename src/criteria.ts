@@ -7,11 +7,13 @@ import type { Cable, Circuit, Load, Phase, RatingFactors, Rules, Supply } from "
 import { positive } from "./validate.js";
 
 /** Resistance of one conductor of the run in Ω, at the operating temperature or that of the insulation if higher. */
-function resistance({ material, insulation, operatingC, lengthM }: Cable, mm2: number): number {
-  return ohmKm(material, mm2, Math.max(operatingC, insulation === "PVC" ? 70 : 90)) * lengthM / 1000;
+function resistance({ material, insulation, operatingC, lengthM }: Cable, mm2: number,
+  stated?: number): number {
+  return ohmKm(material, mm2, Math.max(operatingC, insulation === "PVC" ? 70 : 90), stated) * lengthM / 1000;
 }
-export const lineResistance = (c: Cable): number => positive(resistance(c, c.mm2), "r1");
-export const protectiveResistance = (c: Cable): number => positive(resistance(c, c.cpcMm2), "r2");
+export const lineResistance = (c: Cable): number => positive(resistance(c, c.mm2, c.ohmKm20), "r1");
+export const protectiveResistance = (c: Cable): number =>
+  positive(resistance(c, c.cpcMm2, c.cpcOhmKm20), "r2");
 
 /** Voltage a load current is computed from: phase to neutral, or √3 times line voltage. */
 export function voltages(s: Supply, phase: Phase) {

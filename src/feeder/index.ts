@@ -47,7 +47,9 @@ function openPoints({ f, lines }: Given): readonly OpenPoint[] {
   const points = lines.length === 3 ? threeLines : [selectivity];
   const drop = f.cable?.drop;
   if (!drop || !("xOhmKm" in drop)) return points;
-  return drop.xOhmKm === 0 ? [...points, flexible, zeroReactance] : [...points, flexible];
+  const declared = f.cable?.ohmKm20 !== undefined && f.cable.cpcOhmKm20 !== undefined;
+  const notes = declared ? points : [...points, flexible];
+  return drop.xOhmKm === 0 ? [...notes, zeroReactance] : notes;
 }
 
 /** Losses of every line, or the fields they need. */
