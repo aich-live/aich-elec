@@ -33,9 +33,6 @@
     "site:dev": "npm run build && vitepress dev site",
     "site:build": "npm run build && vitepress build site"
   },
-  "dependencies": {
-    "@stdlib/math-base-special-sqrt": "0.2.3"
-  },
   "devDependencies": {
     "@types/node": "22.20.8",
     "aich-numcheck": "https://codeload.github.com/aich-live/aich-numcheck/tar.gz/6ff61e564baedd80a9ef9d4835f25afcac8b0ae1",

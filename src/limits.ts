@@ -2,7 +2,6 @@
 // Each limit is the greatest double that its row in checkCircuit still passes.
 import type { CircuitRow } from "./check.js";
 import type { Device, Draft, Size } from "./choose.js";
-import sqrt from "@stdlib/math-base-special-sqrt";
 import {
   designCurrent, dropRow, faultRow, groupingWarnings, lineResistance, rate, thermalRow, type Refused,
 } from "./criteria.js";
@@ -78,7 +77,7 @@ function worstAngle(loads: readonly Load[], cable: Cable): readonly Load[] {
   if (!("xOhmKm" in cable.drop) || loads.every(load => load.pf !== undefined)) return loads;
   const r = lineResistance({ ...cable, lengthM: 1 });
   const x = cable.drop.xOhmKm / 1000;
-  const pf = r / sqrt(r * r + x * x);
+  const pf = r / Math.sqrt(r * r + x * x);
   return loads.map(load => load.pf === undefined ? { ...load, pf } : load);
 }
 

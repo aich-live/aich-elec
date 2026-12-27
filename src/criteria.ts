@@ -1,6 +1,5 @@
 // One function for each criterion of a radial circuit. Inputs are validated by the caller.
 // R/X drop and fault loop use at least the insulation operating temperature.
-import sqrt from "@stdlib/math-base-special-sqrt";
 import { buriedMethods } from "./data/buried.js";
 import { ohmKm } from "./data/materials.js";
 import { conventional, magnetic, magneticSeconds, thermal, touchLimit } from "./data/protection.js";
@@ -18,7 +17,7 @@ export const protectiveResistance = (c: Cable): number => positive(resistance(c,
 export function voltages(s: Supply, phase: Phase) {
   const balanced = phase === "ABC";
   const nominal = balanced ? s.lineVoltage : s.u0;
-  return { balanced, nominal, voltage: balanced ? sqrt(3) * nominal : nominal };
+  return { balanced, nominal, voltage: balanced ? Math.sqrt(3) * nominal : nominal };
 }
 
 function amperes(load: Load, voltage: number): number {
@@ -44,7 +43,7 @@ export function dropRow(s: Supply, c: Circuit, rules: Rules, phase: Phase) {
     } else {
       const pf = load.pf!;
       const x = drop.xOhmKm * lengthM / 1000;
-      volts += (balanced ? sqrt(3) : 2) * amps * (r1 * pf + x * sqrt(1 - pf * pf));
+      volts += (balanced ? Math.sqrt(3) : 2) * amps * (r1 * pf + x * Math.sqrt(1 - pf * pf));
     }
   }
   const vdPercent = positive(100 * volts / nominal, "vdPercent");
@@ -117,7 +116,7 @@ export function faultRow(s: Supply, c: Circuit, rules: Pick<Rules, "cmin">, impe
 export function thermalRow(c: Circuit) {
   const { material, insulation, mm2, cpcMm2 } = c.cable;
   const k = thermal[material][insulation];
-  const minimumMm2 = sqrt(c.device.letThroughA2s) / k;
+  const minimumMm2 = Math.sqrt(c.device.letThroughA2s) / k;
   const line = mm2 >= minimumMm2;
   const cpc = cpcMm2 >= minimumMm2;
   return {

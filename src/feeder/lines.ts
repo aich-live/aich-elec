@@ -1,11 +1,10 @@
 // Currents of unequal lines with their neutral. L1, L2 and L3 follow each other by 120° in this order.
-import sqrt from "@stdlib/math-base-special-sqrt";
 import { lineResistance } from "../criteria.js";
 import type { Cable, Declared } from "../types.js";
 import type { Feeder, Line, LineLosses, Lines, Origin } from "./types.js";
 
 export const lineNames: readonly Line[] = ["L1", "L2", "L3"];
-const sin120 = sqrt(3) / 2;
+const sin120 = Math.sqrt(3) / 2;
 
 export const valueAt = (values: number | LineLosses | Declared<Lines> | undefined, line: Line): number | undefined =>
   typeof values === "number" ? values : (values as LineLosses | undefined)?.[line];
@@ -29,7 +28,7 @@ export interface Flow { line: Line; amps: number; pf: number; sin: number }
 export function flowsOf(lines: readonly Line[], { amps, pf }: Declared<Feeder>): Flow[] {
   return lines.map(line => {
     const factor = valueAt(pf, line) ?? NaN;
-    return { line, amps: valueAt(amps, line)!, pf: factor, sin: sqrt(1 - factor * factor) };
+    return { line, amps: valueAt(amps, line)!, pf: factor, sin: Math.sqrt(1 - factor * factor) };
   });
 }
 
@@ -52,7 +51,7 @@ export function neutralOf(flows: readonly Flow[]): number {
     active += a;
     lagging += l;
   }
-  return sqrt(active * active + lagging * lagging);
+  return Math.sqrt(active * active + lagging * lagging);
 }
 
 /** Whether a coefficient in mV/A/m describes this cable: it holds for one line, or for three that are equal. */
@@ -66,7 +65,7 @@ export const even = (flows: readonly Flow[]): boolean =>
 export function voltsLost(flows: readonly Flow[], cable: Cable): number[] {
   const { drop, lengthM } = cable;
   if ("mvPerAmpM" in drop) {
-    const share = flows.length === 1 ? 1 : sqrt(3);
+    const share = flows.length === 1 ? 1 : Math.sqrt(3);
     return flows.map(({ amps }) => drop.mvPerAmpM * lengthM * amps / 1000 / share);
   }
   const r = lineResistance(cable);

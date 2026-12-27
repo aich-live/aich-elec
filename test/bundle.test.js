@@ -35,8 +35,8 @@ test("a browser can import IEC ratings without the circuit and feeder calculator
   assert.deepEqual(browser.iec.factors(cable, false), native.iec.factors(cable, false));
 });
 
-test("a browser can calculate circuit limits without the feeder code", async () => {
-  const browser = await bundled("iec, circuitLimits", /\/feeder\//);
+test("a browser can calculate circuit limits without feeder code or a math package", async () => {
+  const browser = await bundled("iec, circuitLimits", /\/feeder\/|@stdlib\//);
   const limits = ({ circuitLimits, iec }) => circuitLimits(
     { system: "TN-S", phases: 3, u0: 230, lineVoltage: 400 },
     { id: "a", loads: [{ phase: "L1", amps: 10, pf: 1 }], cable: wire },
